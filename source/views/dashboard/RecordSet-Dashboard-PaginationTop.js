@@ -60,7 +60,6 @@ const _DEFAULT_CONFIGURATION_List_PaginationTop = (
 	<!-- DefaultPackage pict view template: [PRSP-Dashboard-Pagination-Template-Buttons] -->
 	<ul style="list-style-type: none; padding: 0; display: flex; justify-content: center;">
 		{~TIfAbs:PRSP-Dashboard-Pagination-Template-Button-Previous:Record:Record.PageLinkBookmarks.ShowPreviousLink^TRUE^true~}
-		{~TS:PRSP-Dashboard-Pagination-Template-Button-Page~}
 		{~TIfAbs:PRSP-Dashboard-Pagination-Template-Button-Next:Record:Record.PageLinkBookmarks.ShowNextLink^TRUE^true~}
 	</ul>
 	<!-- DefaultPackage end view template:  [PRSP-Dashboard-Pagination-Template-Buttons] -->

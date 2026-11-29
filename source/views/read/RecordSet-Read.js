@@ -165,9 +165,6 @@ const _DEFAULT_CONFIGURATION__Read = (
 					Template: /*html*/`
 						<!-- DefaultPackage pict view template: [PRSP-Read-Basic-Template] -->
 						{~T:PRSP-Read-Header-Template~}
-						<!--
-						{~DJ:Record~}
-						-->
 						<div>
 							{~T:PRSP-Read-RecordRead-Template~}
 						</div>
@@ -216,9 +213,6 @@ const _DEFAULT_CONFIGURATION__Read = (
 					Template: /*html*/`
 						<!-- DefaultPackage pict view template: [PRSP-Read-Tab-Template] -->
 						{~T:PRSP-Read-Header-Template~}
-						<!--
-						{~DJ:Record~}
-						-->
 						<style>
 							/* Tab layout owns only its nav container; the pill styling for .psrs-tab /
 							   .psrs-tab-body is shared from the view's persistent CSS block. */
@@ -709,6 +703,16 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 	}
 
 	/**
+	 * Escape a value for an HTML text or attribute position ({~D:~} writes values as-is).
+	 * @param {any} pValue
+	 * @return {string}
+	 */
+	_escapeHTML(pValue)
+	{
+		return String((pValue == null) ? '' : pValue).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+	}
+
+	/**
 	 * Whether an audit date value is present and meaningful (guards null/empty and the Meadow
 	 * "0000-00-00" zero-date sentinel).
 	 * @param {any} pValue
@@ -924,7 +928,10 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 		// TODO: This should be coming from the schema but that can come after we discuss how we deal with default routing
 		tmpRecordReadData.GUIDAddress = this.pict.providers[pProviderHash].getGUIDField();
 
-		tmpRecordReadData.Record = await this.pict.providers[pProviderHash].getRecordByGUID(pRecordGUID, this.viewingDeletedRecord === true);
+		// Bind a copy: the provider can hand back its cached record object, and the edit form writes into the record
+		// it is bound to, so a refused Save followed by Cancel would otherwise show the refused values.
+		const tmpFetchedRecord = await this.pict.providers[pProviderHash].getRecordByGUID(pRecordGUID, this.viewingDeletedRecord === true);
+		tmpRecordReadData.Record = (tmpFetchedRecord && (typeof tmpFetchedRecord === 'object')) ? JSON.parse(JSON.stringify(tmpFetchedRecord)) : tmpFetchedRecord;
 		tmpRecordReadData.RecordSchema = await this.pict.providers[pProviderHash].getRecordSchema();
 		tmpRecordReadData.ViewingDeletedRecord = (this.viewingDeletedRecord === true);
 		this.pict.AppData[`${ tmpRecordReadData.RecordSet }Details`] = tmpRecordReadData.Record;
@@ -977,13 +984,20 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 				<!-- DefaultPackage end view template:  [PRSP-Read-RecordTabNav-Template] -->
 			`);
 		}
+		else
+		{
+			// Basic has no tabs. Without this, a Basic page after a tabbed one would re-run that page's tab renders.
+			this.tabs = [];
+		}
 
 		// Readable record header: the record's own name (heuristic — Name / Title / DisplayName / …),
 		// with the entity type (camelCase split) as an eyebrow. Falls back to the GUID field + value
 		// when the record has no obvious display field. Computed before onBeforeRenderRead so apps can
-		// still override DisplayTitle / TitleEyebrow there.
+		// still override DisplayTitle / TitleEyebrow there. The header writes DisplayTitle with {~D:~},
+		// which does not escape, and it carries record data (or the route's GUID), so it is escaped here;
+		// an override set in onBeforeRenderRead is written as given.
 		const tmpReadableName = this._computeDisplayName(tmpRecordReadData.Record);
-		tmpRecordReadData.DisplayTitle = tmpReadableName || `${ tmpRecordReadData.GUIDAddress } [${ pRecordConfiguration.GUIDRecord }]`;
+		tmpRecordReadData.DisplayTitle = this._escapeHTML(tmpReadableName || `${ tmpRecordReadData.GUIDAddress } [${ pRecordConfiguration.GUIDRecord }]`);
 		tmpRecordReadData.TitleEyebrow = String(pRecordConfiguration.RecordSet || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
 
 		tmpRecordReadData = this.onBeforeRenderRead(tmpRecordReadData);
@@ -1519,7 +1533,15 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 				tmpView.options.DefaultDestinationAddress = `#PSRS-Tab-${ t.Hash }`;
 				t.render = () =>
 				{
-					this.pict.views[`${ t.View }`].renderAsync();
+					// With no callback pict-view warns on every render (and drops any render error).
+					this.pict.views[`${ t.View }`].renderAsync(
+						(pError) =>
+						{
+							if (pError)
+							{
+								this.pict.log.error(`RecordSetRead: view tab "${ t.Title }" failed to render: ${ pError.message || pError }`);
+							}
+						});
 				};
 				validTabs.push(t);
 			}

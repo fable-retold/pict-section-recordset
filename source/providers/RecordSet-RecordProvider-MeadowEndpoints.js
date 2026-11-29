@@ -330,6 +330,29 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 	}
 
 	/**
+	 * The EntityProvider cache scope for this record set's single-record lookups (getRecordByGUID).
+	 * They run under their own scope because clearScope cannot clear the default empty scope, and
+	 * updateRecord / deleteRecord clear it once the API answers: otherwise the record page's View
+	 * after a Save would read the pre-save record from the entity provider's ~10 s cache.
+	 * @return {string}
+	 */
+	_recordLookupScope()
+	{
+		return `RSRecord::${ this.options.RecordSet || this.options.Entity }`;
+	}
+
+	/**
+	 * Drop the cached single-record lookups after a write (see _recordLookupScope).
+	 */
+	_clearRecordLookupCache()
+	{
+		if (typeof this.entityProvider.clearScope === 'function')
+		{
+			this.entityProvider.clearScope(this._recordLookupScope());
+		}
+	}
+
+	/**
 	 * Get a record by its ID or GUID.
 	 *
 	 * @param {string|number} pGuid - The ID or GUID of the record.
@@ -364,7 +387,7 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 					this.pict.log.error(`Multiple ${this.options.Entity} records found for GUID ${pGuid}`, { Records: pResult });
 				}
 				resolve(pResult[0]);
-			});
+			}, '', { Scope: this._recordLookupScope() });
 		});
 	}
 
@@ -713,6 +736,7 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 				{
 					this.pict.EntityProvider.clearScope(`RSList::${ this.options.RecordSet || this.options.Entity }`);
 				}
+				this._clearRecordLookupCache();
 				resolve(result);
 			});
 		});
@@ -751,6 +775,7 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 				{
 					this.pict.EntityProvider.clearScope(`RSList::${ this.options.RecordSet || this.options.Entity }`);
 				}
+				this._clearRecordLookupCache();
 				resolve(result);
 			});
 		});

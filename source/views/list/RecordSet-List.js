@@ -261,8 +261,10 @@ class viewRecordSetList extends libPictRecordSetRecordView
 			const tmpActive = !!(tmpSortable && tmpCurrentSort && tmpCurrentSort.Field === tmpCell.Key);
 			tmpCell.SortAscending = tmpActive && (tmpCurrentSort.Direction === 'ASC');
 			tmpCell.SortDescending = tmpActive && (tmpCurrentSort.Direction === 'DESC');
-			tmpCell.SortableSlot = tmpSortable ? [ tmpCell ] : [];
-			tmpCell.PlainSlot = tmpSortable ? [] : [ tmpCell ];
+			// The two header slots hold the cell itself (the header template renders it as its Record), so they are
+			// not enumerable: JSON.stringify skips them, and the cell and the list data holding it still serialize.
+			Object.defineProperty(tmpCell, 'SortableSlot', { value: (tmpSortable ? [ tmpCell ] : []), enumerable: false, writable: true, configurable: true });
+			Object.defineProperty(tmpCell, 'PlainSlot', { value: (tmpSortable ? [] : [ tmpCell ]), enumerable: false, writable: true, configurable: true });
 			tmpCell.AscendingSlot = tmpCell.SortAscending ? [ 1 ] : [];
 			tmpCell.DescendingSlot = tmpCell.SortDescending ? [ 1 ] : [];
 		}
@@ -482,8 +484,7 @@ class viewRecordSetList extends libPictRecordSetRecordView
 	 * Compose the column-chooser candidate pool and reduce TableCells to the visible subset.
 	 *
 	 * No-op unless the recordset opts in with RecordSetListColumnChooser: true — the flag off
-	 * leaves TableCells exactly as the existing paths computed it (including the manifest's
-	 * shared array reference).
+	 * leaves TableCells exactly as the existing paths computed it.
 	 *
 	 * Candidates are two tiers, in order:
 	 *  - Curated: the host-declared columns (manifest Descriptors or RecordSetListColumns),
@@ -818,22 +819,25 @@ class viewRecordSetList extends libPictRecordSetRecordView
 				{
 					if (typeof key === 'object')
 					{
-						if (!key.DisplayName)
+						// Fill in a copy: the column object belongs to the record set configuration, and the
+						// cell also collects per-paint state (_stampSortState's slots reference the cell itself).
+						const tmpTableCell = Object.assign({}, key);
+						if (!tmpTableCell.DisplayName)
 						{
-							key.DisplayName = key.Key; //FIXME: use schema?
+							tmpTableCell.DisplayName = tmpTableCell.Key; //FIXME: use schema?
 						}
-						if (!key.ManifestHash)
+						if (!tmpTableCell.ManifestHash)
 						{
-							key.ManifestHash = 'Default';
+							tmpTableCell.ManifestHash = 'Default';
 						}
-						if (!key.PictDashboard)
+						if (!tmpTableCell.PictDashboard)
 						{
-							key.PictDashboard =
+							tmpTableCell.PictDashboard =
 							{
 								ValueTemplate: '{~ProcessCell:Record.Data.Key~}',
 							};
 						}
-						return key;
+						return tmpTableCell;
 					}
 					return {
 						Key: key,
@@ -1073,7 +1077,9 @@ class viewRecordSetList extends libPictRecordSetRecordView
 			tmpRecordListData.PageLinkBookmarks.ShowPreviousLink = false;
 			tmpRecordListData.PageLinkBookmarks.ShowNextLink = false;
 		}
-		tmpRecordListData.TableCells = pManifest?.TableCells;
+		// Per-paint copies: the manifest's cells belong to the app's settings.Manifests, and every paint stamps
+		// its sort state onto the cells it renders.
+		tmpRecordListData.TableCells = Array.isArray(pManifest?.TableCells) ? pManifest.TableCells.map((pCell) => Object.assign({}, pCell)) : pManifest?.TableCells;
 
 		if (!tmpRecordListData.TableCells)
 		{
@@ -1083,19 +1089,22 @@ class viewRecordSetList extends libPictRecordSetRecordView
 					{
 						if (typeof key === 'object')
 						{
-							if (!key.DisplayName)
+							// Fill in a copy, as renderList does: the column object belongs to the configuration.
+							const tmpTableCell = Object.assign({}, key);
+							if (!tmpTableCell.DisplayName)
 							{
-								key.DisplayName = key.Key; //FIXME: use schema?
+								tmpTableCell.DisplayName = tmpTableCell.Key; //FIXME: use schema?
 							}
-							if (!key.ManifestHash)
+							if (!tmpTableCell.ManifestHash)
 							{
-								key.ManifestHash = 'Default';
+								tmpTableCell.ManifestHash = 'Default';
 							}
-							if (key.PictDashboard && !key.PictDashboard.ValueTemplate)
+							if (tmpTableCell.PictDashboard && !tmpTableCell.PictDashboard.ValueTemplate)
 							{
-								key.PictDashboard.ValueTemplate = '{~ProcessCell:Record.Data.Key~}';
+								// The copy is shallow, so the cell gets its own PictDashboard before the default goes in.
+								tmpTableCell.PictDashboard = Object.assign({}, tmpTableCell.PictDashboard, { ValueTemplate: '{~ProcessCell:Record.Data.Key~}' });
 							}
-							return key;
+							return tmpTableCell;
 						}
 						return {
 							Key: key,
