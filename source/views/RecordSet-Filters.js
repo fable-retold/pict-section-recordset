@@ -1,4 +1,5 @@
 const libPictView = require('pict-view');
+const libFilterDistinctSelectedValueList = require('./filters/RecordSet-Filter-DistinctSelectedValueList.js');
 
 /**
  * The theme custom properties the add-filter popover paints from. Copied onto it while it sits on
@@ -937,7 +938,7 @@ class ViewRecordSetSUBSETFilters extends libPictView
 				tmpValues = [];
 			}
 		}
-		const tmpOptions = (Array.isArray(tmpValues) ? tmpValues : []).map((pValue) => ({ Value: pValue, Text: String(pValue) }));
+		const tmpOptions = (Array.isArray(tmpValues) ? tmpValues : []).map((pValue) => ({ Value: pValue, Text: libFilterDistinctSelectedValueList.optionText(tmpDescriptor, pValue) }));
 		const tmpView = tmpPickerProvider.createPicker(`Quick-Distinct-${pRecordSet}-${pMount.Field}`,
 		{
 			DestinationAddress: `#${pMount.HostID}`,

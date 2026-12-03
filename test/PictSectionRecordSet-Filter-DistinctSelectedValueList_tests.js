@@ -460,6 +460,37 @@ suite
 
 				test
 				(
+					'OptionLabels supply display text by value while the raw values stay the filter values',
+					() =>
+					{
+						const tmpRecord =
+						{
+							Hash: 'ClauseLabels',
+							ClauseAddress: '_ActiveFilterState[`Bookstore`].FilterClauses[0]',
+							RecordSet: 'Bookstore',
+							Type: 'DistinctSelectedValueList',
+							FilterByColumn: 'Tier',
+							Label: 'Tier',
+							Options: [ '0', '1', '2' ],
+							OptionLabels: { '0': '0 - Basic', '1': '1 - Member' },
+							Values: [ '1' ],
+						};
+						_View.prepareRecord(tmpRecord);
+						Expect(tmpRecord.DistinctOptions).to.deep.equal(
+						[
+							{ Text: '0 - Basic', OptionIndex: 0, CheckedAttribute: '' },
+							{ Text: '1 - Member', OptionIndex: 1, CheckedAttribute: 'checked' },
+							{ Text: '2', OptionIndex: 2, CheckedAttribute: '' },
+						]);
+						Expect(tmpRecord.Values).to.deep.equal([ '1' ]);
+						// Lookup is by the value's string form, so numeric values find their labels too.
+						Expect(libFilterDistinctView.optionText(tmpRecord, 0)).to.equal('0 - Basic');
+						Expect(libFilterDistinctView.optionText({}, 7)).to.equal('7');
+					}
+				);
+
+				test
+				(
 					'prepareRecord reads the provider distinct cache and unions out-of-list selected values',
 					() =>
 					{

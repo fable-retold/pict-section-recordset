@@ -1,4 +1,5 @@
 const libPictView = require('pict-view');
+const libFilterDistinctSelectedValueList = require('./filters/RecordSet-Filter-DistinctSelectedValueList.js');
 
 const _DEFAULT_CONFIGURATION_FilterPersistenceView = (
 {
@@ -440,7 +441,7 @@ class viewFilterPersistenceView extends libPictView
 		}
 		if (/Select/i.test(tmpType))
 		{
-			const tmpList = tmpValues.length ? tmpValues : (tmpValue != null ? [ tmpValue ] : []);
+			const tmpList = (tmpValues.length ? tmpValues : (tmpValue != null ? [ tmpValue ] : [])).map((pListValue) => libFilterDistinctSelectedValueList.optionText(pClause, pListValue));
 			return tmpList.length ? `${tmpLabel} is ${tmpList.join(', ')}` : `${tmpLabel} is set`;
 		}
 		const tmpSingle = (tmpValue != null) ? tmpValue : (tmpValues.length ? tmpValues.join(', ') : null);

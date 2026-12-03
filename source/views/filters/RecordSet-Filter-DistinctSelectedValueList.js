@@ -11,6 +11,9 @@ const ViewRecordSetSUBSETFilterBase = require('./RecordSet-Filter-Base');
  * Clause config:
  *   - FilterByColumn {string} - the core-entity column the options come from / filter on.
  *   - Options {Array<any>} - optional STATIC option list; when present the distinct fetch is skipped.
+ *   - OptionLabels {Record<string, string>} - optional display text per option value, keyed by the
+ *     value as a string (e.g. `{ "0": "0 - None" }`); values without an entry show as themselves.
+ *     Display only — the clause still filters on the raw value.
  *   - DistinctFilter {string} - optional FoxHound stanza appended as `/FilteredTo/<...>` on the
  *     distinct query (e.g. `FBV~Deleted~EQ~0` to keep soft-deleted rows' values out of the list).
  *
@@ -89,6 +92,24 @@ class ViewRecordSetSUBSETFilterDistinctSelectedValueList extends ViewRecordSetSU
 	getFilterFormTemplate()
 	{
 		return 'PRSP-Filter-DistinctSelectedValueList-Template';
+	}
+
+	/**
+	 * The display text for one option value: the clause's `OptionLabels` entry for it, else the value itself.
+	 *
+	 * @param {Record<string, any>} pClause - The clause (or clause descriptor) carrying `OptionLabels`.
+	 * @param {any} pValue - The raw option value.
+	 * @return {string}
+	 */
+	static optionText(pClause, pValue)
+	{
+		const tmpLabels = (pClause && pClause.OptionLabels && (typeof pClause.OptionLabels === 'object')) ? pClause.OptionLabels : null;
+		const tmpKey = String(pValue);
+		if (tmpLabels && Object.prototype.hasOwnProperty.call(tmpLabels, tmpKey) && (tmpLabels[tmpKey] != null))
+		{
+			return String(tmpLabels[tmpKey]);
+		}
+		return tmpKey;
 	}
 
 	/**
@@ -176,7 +197,7 @@ class ViewRecordSetSUBSETFilterDistinctSelectedValueList extends ViewRecordSetSU
 		const tmpSelected = Array.isArray(pClause.Values) ? pClause.Values : [];
 		return this._optionValues(pClause, pProvider).map((pValue, pIndex) => (
 		{
-			Text: String(pValue),
+			Text: ViewRecordSetSUBSETFilterDistinctSelectedValueList.optionText(pClause, pValue),
 			OptionIndex: pIndex,
 			CheckedAttribute: tmpSelected.some((pSelectedValue) => pSelectedValue === pValue) ? 'checked' : '',
 		}));
