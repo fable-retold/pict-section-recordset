@@ -30,6 +30,14 @@ declare class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase 
                 RecordSetProviderBase: typeof libRecordSetProviderBase;
                 RecordSetProviderMeadowEndpoints: typeof MeadowEndpointsRecordSetProvider;
                 ColumnDataProvider: typeof import("./Column-Data-Provider.js");
+                AssociationManager: typeof import("./RecordSet-AssociationManager.js");
+                DependentManager: typeof import("./RecordSet-DependentManager.js");
+                CardManager: typeof import("./RecordSet-CardManager.js");
+                AssociationEditorView: typeof import("../views/associate/RecordSet-AssociationEditor.js");
+                AssociateBulkView: typeof import("../views/associate/RecordSet-AssociateBulk.js");
+                AssociateMatrixView: typeof import("../views/associate/RecordSet-AssociateMatrix.js");
+                AssociateUnlinkView: typeof import("../views/associate/RecordSet-AssociateUnlink.js");
+                BulkDeleteView: typeof import("../views/delete/RecordSet-BulkDelete.js");
             }>;
             [key: string]: any;
         };
@@ -43,6 +51,14 @@ declare class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase 
             RecordSetProviderBase: typeof libRecordSetProviderBase;
             RecordSetProviderMeadowEndpoints: typeof MeadowEndpointsRecordSetProvider;
             ColumnDataProvider: typeof import("./Column-Data-Provider.js");
+            AssociationManager: typeof import("./RecordSet-AssociationManager.js");
+            DependentManager: typeof import("./RecordSet-DependentManager.js");
+            CardManager: typeof import("./RecordSet-CardManager.js");
+            AssociationEditorView: typeof import("../views/associate/RecordSet-AssociationEditor.js");
+            AssociateBulkView: typeof import("../views/associate/RecordSet-AssociateBulk.js");
+            AssociateMatrixView: typeof import("../views/associate/RecordSet-AssociateMatrix.js");
+            AssociateUnlinkView: typeof import("../views/associate/RecordSet-AssociateUnlink.js");
+            BulkDeleteView: typeof import("../views/delete/RecordSet-BulkDelete.js");
         }>;
     };
     fable: import("pict") & {
@@ -57,6 +73,14 @@ declare class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase 
                 RecordSetProviderBase: typeof libRecordSetProviderBase;
                 RecordSetProviderMeadowEndpoints: typeof MeadowEndpointsRecordSetProvider;
                 ColumnDataProvider: typeof import("./Column-Data-Provider.js");
+                AssociationManager: typeof import("./RecordSet-AssociationManager.js");
+                DependentManager: typeof import("./RecordSet-DependentManager.js");
+                CardManager: typeof import("./RecordSet-CardManager.js");
+                AssociationEditorView: typeof import("../views/associate/RecordSet-AssociationEditor.js");
+                AssociateBulkView: typeof import("../views/associate/RecordSet-AssociateBulk.js");
+                AssociateMatrixView: typeof import("../views/associate/RecordSet-AssociateMatrix.js");
+                AssociateUnlinkView: typeof import("../views/associate/RecordSet-AssociateUnlink.js");
+                BulkDeleteView: typeof import("../views/delete/RecordSet-BulkDelete.js");
             }>;
             [key: string]: any;
         };
@@ -70,10 +94,26 @@ declare class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase 
             RecordSetProviderBase: typeof libRecordSetProviderBase;
             RecordSetProviderMeadowEndpoints: typeof MeadowEndpointsRecordSetProvider;
             ColumnDataProvider: typeof import("./Column-Data-Provider.js");
+            AssociationManager: typeof import("./RecordSet-AssociationManager.js");
+            DependentManager: typeof import("./RecordSet-DependentManager.js");
+            CardManager: typeof import("./RecordSet-CardManager.js");
+            AssociationEditorView: typeof import("../views/associate/RecordSet-AssociationEditor.js");
+            AssociateBulkView: typeof import("../views/associate/RecordSet-AssociateBulk.js");
+            AssociateMatrixView: typeof import("../views/associate/RecordSet-AssociateMatrix.js");
+            AssociateUnlinkView: typeof import("../views/associate/RecordSet-AssociateUnlink.js");
+            BulkDeleteView: typeof import("../views/delete/RecordSet-BulkDelete.js");
         }>;
     };
     /** @type {Record<string, any>} */
     _Schema: Record<string, any>;
+    /**
+     * Single-flight handle for the deferred `<Entity>/Schema` load, so the
+     * background load kicked off at initialization and any on-demand
+     * `getRecordSchema()` share one network round-trip (and one filter-schema
+     * build). Null when idle / not yet loaded.
+     * @type {Promise<Record<string, any> | null> | null}
+     */
+    _SchemaInitPromise: Promise<Record<string, any> | null> | null;
     /** @type {Record<string, Record<string, any>>} */
     _Experiences: Record<string, Record<string, any>>;
     /** @type {Record<string, Record<string, any>>} */
@@ -84,18 +124,52 @@ declare class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase 
     _EntityProvider: import("pict/types/source/Pict-Meadow-EntityProvider.js");
     /**
      * Fetch (and cache) the DISTINCT values of a column present in this recordset's data, via
-     * Meadow's `<Entity>s/Distinct/<Column>` endpoint. Drives the `ScopeToRecordSet` filter knob:
-     * an entity picker can be limited to `FBL~<Column>~INN~<these values>` so it only lists the
-     * entities the data actually references, not the whole remote table. Cached per column.
+     * Meadow's `<Entity>s/Distinct/<Column>` endpoint. Drives the `ScopeToRecordSet` filter knob
+     * (an entity picker limited to `FBL~<Column>~INN~<these values>`) and the
+     * `DistinctSelectedValueList` filter type (a dropdown whose options ARE these values).
+     * Cached per column; the cache is cleared on create/update/delete through this provider.
      *
-     * @param {string} pColumn @param {(pError: Error|null, pValues: Array<any>) => void} fCallback
+     * @param {string} pColumn
+     * @param {{ Filter?: string } | ((pError: Error|null, pValues: Array<any>) => void)} [pOptions] - Optional; `Filter` is a FoxHound stanza appended as `/FilteredTo/<Filter>` on the distinct query.
+     * @param {(pError: Error|null, pValues: Array<any>) => void} [fCallback]
      */
-    getRecordSetColumnDistinct(pColumn: string, fCallback: (pError: Error | null, pValues: Array<any>) => void): void;
+    getRecordSetColumnDistinct(pColumn: string, pOptions?: {
+        Filter?: string;
+    } | ((pError: Error | null, pValues: Array<any>) => void), fCallback?: (pError: Error | null, pValues: Array<any>) => void): void;
     _scopeDistinctCache: any;
+    _scopeDistinctInFlight: any;
     /**
      * @return {Array<string>} - The fields to ignore for filter availability.
      */
     get ignoreFilterFields(): Array<string>;
+    /**
+     * Columns that look like foreign keys but must NOT be prefetched as connected
+     * entities. Configure with `IgnoreConnectedEntityFields`.
+     *
+     * @return {Array<string>} - The field names to skip when inferring connected entities.
+     */
+    get ignoreConnectedEntityFields(): Array<string>;
+    /**
+     * Infer which columns are foreign keys worth prefetching as connected entities.
+     *
+     * Any `ID*` column other than the recordset's own primary key is treated as a
+     * reference. That inference is right for a normalized table and wrong for a
+     * DENORMALIZED one: a reporting/lake table routinely carries a source id
+     * (`IDDocument`, `IDProject`) as plain data, and prefetching it bulk-reads the
+     * DECORATED entity endpoint with an INN list of every distinct value on the
+     * page — a slow, paged fan-out that blocks the record bind and fetches records
+     * nothing renders.
+     *
+     * Two exclusions:
+     *   - `IgnoreConnectedEntityFields`, per recordset, for denormalized columns.
+     *   - Lake physical primary keys (`IDC<customer>_<Table>`), always: they do not
+     *     name an entity, so the read 404s and aborts the bind.
+     *
+     * @param {Array<Record<string, any>>} pRecords - The page of records just read.
+     * @param {string} pEntity - The recordset's own entity name (its PK is never a reference).
+     * @return {Array<string>} - The ID columns to hand to the connected-entity cache.
+     */
+    inferConnectedEntityIDFields(pRecords: Array<Record<string, any>>, pEntity: string): Array<string>;
     /**
      * Get a record by its ID or GUID.
      *
@@ -200,6 +274,26 @@ declare class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase 
      */
     getHumanReadableFieldName(pSchemaField: string): string;
     /**
+     * Load the entity schema (and derive the filter schema from it) exactly once,
+     * sharing a single in-flight network round-trip across every caller.
+     *
+     * The `<Entity>/Schema` fetch used to run inline in `onInitializeAsync`,
+     * blocking each provider's init callback; against the serial provider-init
+     * queue that turned N record sets into N back-to-back round-trips at startup.
+     * The fetch is now deferred and pulled in on demand by `getRecordSchema()`.
+     * Caching the promise here guarantees the deferred background load and any
+     * on-demand call never double-fetch — nor double-run the append-only
+     * `initializeFilterSchema()`. A manifest can still hand the schema over up
+     * front via `options.ProvidedSchema` (resolves synchronously, no round-trip).
+     * Resolves with the schema (or null when the endpoint does not support a
+     * Schema capability); a failed/unsupported load clears the cached handle so a
+     * later attempt can retry.
+     *
+     * @return {Promise<Record<string, any> | null>} the loaded entity schema
+     */
+    _ensureEntitySchemaAsync(): Promise<Record<string, any> | null>;
+    /**
+     * Backwards-compatible callback wrapper around {@link _ensureEntitySchemaAsync}.
      * @param {(error?: Error) => void} fCallback - The callback function.
      */
     initializeEntitySchema(fCallback: (error?: Error) => void): void;

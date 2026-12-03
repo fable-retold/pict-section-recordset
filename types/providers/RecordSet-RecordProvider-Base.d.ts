@@ -200,6 +200,25 @@ declare class RecordSetProviderBase extends libPictProvider {
         ClauseKey: string;
     }>;
     /**
+     * Seed a date-range quick filter to a trailing window on FIRST use.
+     *
+     * A clause can only hold literal bounds, so "default to the last year" cannot
+     * be stored as configuration — a date baked in when the dashboard was authored
+     * silently means "365 days before the day someone generated this", and rots.
+     * `DefaultRelativeDays: 365` on the clause descriptor instead resolves against
+     * TODAY, here, every time the bar is built.
+     *
+     * Seeds ONLY when the user has no value of their own: an explicit pick, a
+     * cleared filter, or a restored filter experience all win, because overriding
+     * those would make the control feel broken. That is also why it seeds the
+     * clause rather than forcing it on every render.
+     *
+     * @param {Array<Record<string, any>>} pDefinitions - Resolved quick-filter definitions.
+     * @private
+     */
+    private _seedRelativeDateDefaults;
+    _SeededRelativeDates: any;
+    /**
      * Clever defaults (zero config): the common things people filter on, detected by canonical Meadow
      * column names on the fetched schema. Primary text (Title→Name), the audit date ranges, the audit
      * user references. Absent `_Schema` (non-Meadow provider) → no defaults.

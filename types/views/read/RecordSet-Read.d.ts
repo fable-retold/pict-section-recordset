@@ -29,19 +29,42 @@ declare class viewRecordSetRead extends libPictRecordSetRecordView {
     GUID: any;
     initializeDragListener(): void;
     onAfterRender(pRenderable: any): boolean;
-    handleRecordSetReadRoute(pRoutePayload: any): Promise<boolean>;
+    handleRecordSetReadRoute(pRoutePayload: any): true | Promise<boolean>;
     viewingDeletedRecord: boolean;
+    _activeReadRecordSet: any;
+    _activeReadGUIDRecord: any;
     /**
      * The deleted-record read route (`/PSRS/:RecordSet/ViewDeleted/:GUIDRecord`): identical to the
      * View route except the record lookup explicitly includes soft-deleted rows (a normal View of a
      * deleted record finds nothing — delete tracking filters it out — and renders broken). The flag
      * also rides the read data as ViewingDeletedRecord, which drives the deleted banner.
      */
-    handleRecordSetReadDeletedRoute(pRoutePayload: any): Promise<boolean>;
-    handleRecordSetEditRoute(pRoutePayload: any): Promise<boolean>;
+    handleRecordSetReadDeletedRoute(pRoutePayload: any): true | Promise<boolean>;
+    handleRecordSetEditRoute(pRoutePayload: any): true | Promise<boolean>;
+    /**
+     * The tabbed read route (`/PSRS/:RecordSet/View/:GUIDRecord/:Tab`): the read view's own tab clicks navigate
+     * here (via navigateTab) so the active tab is a real URL. When the requested record is already on screen this
+     * is a DOM-only setTab (no reload); a cold deep-link renders the record and lands on the requested tab (stashed
+     * in _pendingReadTab, consumed by the first paint). The base View route without a tab still works unchanged.
+     */
+    handleRecordSetReadTabRoute(pRoutePayload: any): true | Promise<void> | Promise<boolean>;
+    _pendingReadTab: any;
     cancel(): Promise<void>;
     save(): Promise<void>;
     edit(): Promise<void>;
+    /**
+     * Delete the record being viewed. Basic path: confirm via the host modal, delete, and return to the
+     * list. When the recordset opts into advanced delete (`RecordSetAdvancedDelete`), the modal also offers
+     * "Reassign & delete", which hands off to the Bulk Delete screen preselected to this one record — so the
+     * relationship-remapping UI (replacement picker) is reused rather than duplicated here.
+     * @return {Promise<void>}
+     */
+    deleteRecord(): Promise<void>;
+    /**
+     * Delete the record through the provider and return to the list (toasting the outcome).
+     * @param {Record<string, any>} pRecord @param {any} pProvider @return {Promise<void>}
+     */
+    _performDelete(pRecord: Record<string, any>, pProvider: any): Promise<void>;
     /**
      * Build the record audit header state — the first-class activity line plus the data the
      * Details modal renders. Identity (ID/GUID) and the create/update/delete stamps are read
@@ -100,6 +123,15 @@ declare class viewRecordSetRead extends libPictRecordSetRecordView {
     onBeforeView(): Promise<void>;
     onBeforeTabChange(): Promise<void>;
     renderRead(pRecordConfiguration: any, pProviderHash: any, pRecordGUID: any): Promise<boolean>;
+    /**
+     * Switch tabs via a STABLE ROUTE (`#/PSRS/<RecordSet>/View/<GUIDRecord>/<tab>`) so the active tab lives in the
+     * URL — deep-linkable, bookmarkable, browser back/forward — instead of a URL-less DOM toggle. The tab buttons
+     * call this; the `:Tab` route (handleRecordSetReadTabRoute) applies it in place (setTab is DOM-only, so an
+     * already-open record just switches tabs, no reload). Falls back to a direct setTab when the record identity
+     * or window isn't available (e.g. a host that hasn't wired routing).
+     * @param {string} t - the tab Hash
+     */
+    navigateTab(t: string): true | Promise<void>;
     setTab(t: any): Promise<void>;
     _buildDefaultManifest(recordSet: any): Promise<{
         Form: string;
@@ -125,6 +157,13 @@ declare class viewRecordSetRead extends libPictRecordSetRecordView {
         RecordSet: any;
         Title: any;
         Hash: string;
+        Template: string;
+        TabTemplate: string;
+        render: () => void;
+    }[] | {
+        Type: string;
+        Hash: string;
+        Title: any;
         Template: string;
         TabTemplate: string;
         render: () => void;

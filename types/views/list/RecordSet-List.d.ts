@@ -47,8 +47,27 @@ declare class viewRecordSetList extends libPictRecordSetRecordView {
         Method: string;
         Args: any[];
     };
-    handleRecordSetListRoute(pRoutePayload: any): Promise<void>;
+    handleRecordSetListRoute(pRoutePayload: any): true | Promise<void>;
+    /**
+     * Navigate to the Create form for a record set. Backs the optional list title-bar "New" button
+     * (opt in per record set via RecordSetConfiguration.RecordSetListShowCreateButton). Routes through
+     * the section router so it works in both hash and memory router modes; falls back to the active
+     * route's record set when called without an argument.
+     * @param {string} [pRecordSet] - The record set to create a new record in.
+     * @return {boolean} True when navigation was issued.
+     */
+    createNew(pRecordSet?: string): boolean;
+    /**
+     * Navigate to the Bulk Delete screen for a record set. Backs the optional list title-bar "Delete
+     * records" button (opt in per record set via RecordSetConfiguration.RecordSetAllowBulkDelete). Routes
+     * through the section router; falls back to the active route's record set when called without an argument.
+     * @param {string} [pRecordSet] - The record set to bulk-delete records from.
+     * @return {boolean} True when navigation was issued.
+     */
+    openBulkDelete(pRecordSet?: string): boolean;
     onBeforeRenderList(pRecordListData: any): any;
+    _stampSortState(pRecordListData: any): any;
+    sortByColumn(pRecordSet: any, pColumnKey: any): boolean;
     /**
      * Paint a loading shell into the list destination synchronously, before the data
      * fetch, so the previous page doesn't sit silently while a slow query runs. The

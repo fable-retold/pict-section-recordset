@@ -21,7 +21,7 @@ declare class viewRecordSetCreate extends libPictRecordSetRecordView {
             }[];
         }[];
     };
-    handleRecordSetCreateRoute(pRoutePayload: any): Promise<boolean>;
+    handleRecordSetCreateRoute(pRoutePayload: any): true | Promise<boolean>;
     clear(): Promise<void>;
     save(): Promise<void>;
     onBeforeClear(): Promise<void>;

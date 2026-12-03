@@ -9,6 +9,13 @@ declare class ViewRecordSetSUBSETFilterBase extends libPictView {
     prepareRecord(pRecord: Record<string, any>): void;
     getFilterFormTemplate(): string;
     /**
+     * The template hash for the clause body that wraps getFilterFormTemplate(). A type whose own
+     * template contains a <form> overrides this to return 'PRSP-Filter-Base-Body'.
+     *
+     * @return {string}
+     */
+    getClauseBodyTemplate(): string;
+    /**
      * Remove this filter clause from its record set and re-render the filter control.
      *
      * Lives on the base view so every filter type inherits a single, themeable remove

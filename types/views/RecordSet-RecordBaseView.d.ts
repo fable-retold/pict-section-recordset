@@ -22,9 +22,34 @@ declare class viewPictSectionRecordSetViewBase extends libPictView {
             RecordSetProviderBase: typeof import("../providers/RecordSet-RecordProvider-Base.js");
             RecordSetProviderMeadowEndpoints: typeof import("../providers/RecordSet-RecordProvider-MeadowEndpoints.js");
             ColumnDataProvider: typeof import("../providers/Column-Data-Provider.js");
+            AssociationManager: typeof import("../providers/RecordSet-AssociationManager.js");
+            DependentManager: typeof import("../providers/RecordSet-DependentManager.js");
+            CardManager: typeof import("../providers/RecordSet-CardManager.js");
+            AssociationEditorView: typeof import("./associate/RecordSet-AssociationEditor.js");
+            AssociateBulkView: typeof import("./associate/RecordSet-AssociateBulk.js");
+            AssociateMatrixView: typeof import("./associate/RecordSet-AssociateMatrix.js");
+            AssociateUnlinkView: typeof import("./associate/RecordSet-AssociateUnlink.js");
+            BulkDeleteView: typeof import("./delete/RecordSet-BulkDelete.js");
         }>;
     };
     addRoutes(pPictRouter: any): boolean;
+    /**
+     * Custom-view override hook. A record set can replace the built-in List / View / Edit / Create
+     * screen with an entirely custom pict view by setting `RecordSetConfiguration.RecordSetCustomViews`,
+     * e.g. `{ View: 'MyViewHash', Edit: 'MyViewHash', Create: 'MyViewHash', List: 'MyViewHash' }`.
+     *
+     * When a route for `pAction` fires and a custom view is configured (and registered), the route
+     * context is stashed at `AppData.PictRecordSetCustomView` = `{ Action, RecordSet, GUIDRecord }` and
+     * the custom view is driven: its `onRecordSetCustomView(context)` is called if present, else it is
+     * `render()`ed. Returns true when it handled the route (the caller must then return without
+     * rendering the generic screen); false to fall through to the built-in rendering.
+     *
+     * @param {string} pAction - 'List' | 'View' | 'Edit' | 'Create'
+     * @param {Record<string, any>} pProviderConfiguration
+     * @param {Record<string, any>} [pRoutePayload]
+     * @return {boolean}
+     */
+    delegateToCustomView(pAction: string, pProviderConfiguration: Record<string, any>, pRoutePayload?: Record<string, any>): boolean;
 }
 declare namespace viewPictSectionRecordSetViewBase {
     export { _DEFAULT_CONFIGURATION_Base_View as default_configuration };

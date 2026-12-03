@@ -28,6 +28,14 @@ declare class RecordSetDynamicRecordsetSolver extends libPictProvider {
             RecordSetProviderBase: typeof import("./RecordSet-RecordProvider-Base.js");
             RecordSetProviderMeadowEndpoints: typeof import("./RecordSet-RecordProvider-MeadowEndpoints.js");
             ColumnDataProvider: typeof import("./Column-Data-Provider.js");
+            AssociationManager: typeof import("./RecordSet-AssociationManager.js");
+            DependentManager: typeof import("./RecordSet-DependentManager.js");
+            CardManager: typeof import("./RecordSet-CardManager.js");
+            AssociationEditorView: typeof import("../views/associate/RecordSet-AssociationEditor.js");
+            AssociateBulkView: typeof import("../views/associate/RecordSet-AssociateBulk.js");
+            AssociateMatrixView: typeof import("../views/associate/RecordSet-AssociateMatrix.js");
+            AssociateUnlinkView: typeof import("../views/associate/RecordSet-AssociateUnlink.js");
+            BulkDeleteView: typeof import("../views/delete/RecordSet-BulkDelete.js");
         }>;
     };
     /** @type {import('pict') & { instantiateServiceProviderIfNotExists: (hash: string) => any, ExpressionParser: any }} */
@@ -75,6 +83,14 @@ declare class RecordSetDynamicRecordsetSolver extends libPictProvider {
                 RecordSetProviderBase: typeof import("./RecordSet-RecordProvider-Base.js");
                 RecordSetProviderMeadowEndpoints: typeof import("./RecordSet-RecordProvider-MeadowEndpoints.js");
                 ColumnDataProvider: typeof import("./Column-Data-Provider.js");
+                AssociationManager: typeof import("./RecordSet-AssociationManager.js");
+                DependentManager: typeof import("./RecordSet-DependentManager.js");
+                CardManager: typeof import("./RecordSet-CardManager.js");
+                AssociationEditorView: typeof import("../views/associate/RecordSet-AssociationEditor.js");
+                AssociateBulkView: typeof import("../views/associate/RecordSet-AssociateBulk.js");
+                AssociateMatrixView: typeof import("../views/associate/RecordSet-AssociateMatrix.js");
+                AssociateUnlinkView: typeof import("../views/associate/RecordSet-AssociateUnlink.js");
+                BulkDeleteView: typeof import("../views/delete/RecordSet-BulkDelete.js");
             }>;
         };
         AppData: Record<string, any>;
@@ -99,6 +115,14 @@ declare class RecordSetDynamicRecordsetSolver extends libPictProvider {
                 RecordSetProviderBase: typeof import("./RecordSet-RecordProvider-Base.js");
                 RecordSetProviderMeadowEndpoints: typeof import("./RecordSet-RecordProvider-MeadowEndpoints.js");
                 ColumnDataProvider: typeof import("./Column-Data-Provider.js");
+                AssociationManager: typeof import("./RecordSet-AssociationManager.js");
+                DependentManager: typeof import("./RecordSet-DependentManager.js");
+                CardManager: typeof import("./RecordSet-CardManager.js");
+                AssociationEditorView: typeof import("../views/associate/RecordSet-AssociationEditor.js");
+                AssociateBulkView: typeof import("../views/associate/RecordSet-AssociateBulk.js");
+                AssociateMatrixView: typeof import("../views/associate/RecordSet-AssociateMatrix.js");
+                AssociateUnlinkView: typeof import("../views/associate/RecordSet-AssociateUnlink.js");
+                BulkDeleteView: typeof import("../views/delete/RecordSet-BulkDelete.js");
             }>;
         };
         AppData: Record<string, any>;

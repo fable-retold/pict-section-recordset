@@ -12,6 +12,14 @@ declare class ViewRecordSetSUBSETFilters extends libPictView {
             RecordSetProviderBase: typeof import("../providers/RecordSet-RecordProvider-Base.js");
             RecordSetProviderMeadowEndpoints: typeof import("../providers/RecordSet-RecordProvider-MeadowEndpoints.js");
             ColumnDataProvider: typeof import("../providers/Column-Data-Provider.js");
+            AssociationManager: typeof import("../providers/RecordSet-AssociationManager.js");
+            DependentManager: typeof import("../providers/RecordSet-DependentManager.js");
+            CardManager: typeof import("../providers/RecordSet-CardManager.js");
+            AssociationEditorView: typeof import("./associate/RecordSet-AssociationEditor.js");
+            AssociateBulkView: typeof import("./associate/RecordSet-AssociateBulk.js");
+            AssociateMatrixView: typeof import("./associate/RecordSet-AssociateMatrix.js");
+            AssociateUnlinkView: typeof import("./associate/RecordSet-AssociateUnlink.js");
+            BulkDeleteView: typeof import("./delete/RecordSet-BulkDelete.js");
         };
     };
     chars: string;
@@ -112,6 +120,77 @@ declare class ViewRecordSetSUBSETFilters extends libPictView {
      */
     _mountQuickFilterEntity(pRecordSet: string, pViewContext: string, pMount: Record<string, any>): void;
     /**
+     * Create any filter clauses a record set DEFAULTS to, before its first fetch runs.
+     *
+     * `DefaultRelativeDays` seeds a trailing date window, but the seed only ever ran as a
+     * side effect of `getQuickFilterDefinitions`, and the only thing that calls that is this
+     * view's own `onAfterRender` -- which happens AFTER the records have already come back.
+     * So the date landed in the input box while the grid showed everything, and the customer's
+     * "default to the last year" quietly meant "last year, once you press Apply". There is no
+     * staged-vs-applied split to respect here: the seed writes into the same
+     * `_ActiveFilterState[...].FilterClauses` array the fetch reads, so the fix is purely a
+     * matter of running it earlier.
+     *
+     * Seeding is safe to force: `_seedRelativeDateDefaults` is once-per-field, refuses to
+     * write over a bound that already has a value, and can only ever create a clause for a
+     * field that configured `DefaultRelativeDays`. Call this AFTER any URL / filter-experience
+     * hydration so a shared link still wins.
+     *
+     * The schema must resolve first -- `DefaultRelativeDays` is read off the filter schema,
+     * which is only built once the entity schema returns.
+     *
+     * @param {string} pRecordSet - The record set whose defaults should be seeded.
+     * @return {Promise<void>}
+     */
+    seedDefaultFilterClauses(pRecordSet: string): Promise<void>;
+    /**
+     * The distinct-value filter a clause should actually fetch with: its static `DistinctFilter`
+     * narrowed by the CURRENT selection of every field named in `CascadeFrom`.
+     *
+     * This is what makes one quick filter depend on another — pick a Site and the Product list
+     * collapses to the products that Site actually has. A parent with nothing picked narrows
+     * nothing, so the child lists everything, which is the right zero state for a filter.
+     *
+     * `CascadeFrom` names FIELDS, and every filter definition's key equals its `FilterByColumn`,
+     * so a field name is also the column to constrain. The returned string feeds both the fetch
+     * and the provider's distinct cache key, so each distinct parent selection caches separately
+     * and switching back to a previous Site is instant.
+     *
+     * @param {Record<string, any>} pProvider - The recordset provider (`RSP-Provider-<RecordSet>`).
+     * @param {Record<string, any>} pDescriptor - The clause descriptor.
+     * @return {string} The FoxHound filter stanza chain, or '' for no filter.
+     */
+    resolveCascadedDistinctFilter(pProvider: Record<string, any>, pDescriptor: Record<string, any>): string;
+    /**
+     * The quick-filter fields that declare `CascadeFrom` containing `pParentField`.
+     *
+     * @param {Record<string, any>} pProvider @param {string} pParentField
+     * @return {Array<Record<string, any>>} Quick-filter definitions that depend on the parent.
+     */
+    resolveCascadeChildren(pProvider: Record<string, any>, pParentField: string): Array<Record<string, any>>;
+    /**
+     * After a parent selection changes, DROP each dependent child's staged selection and re-mount
+     * its picker against the newly narrowed option list.
+     *
+     * The selection is dropped rather than kept because a child value that the new parent does not
+     * have would otherwise stay staged and commit an unsatisfiable filter — the user picks a
+     * different Site and the grid comes back empty with no visible reason why.
+     *
+     * @param {string} pRecordSet @param {string} pViewContext @param {string} pParentField
+     */
+    refreshCascadeChildren(pRecordSet: string, pViewContext: string, pParentField: string): void;
+    /**
+     * Mount (idempotently) a multi-select pict-section-picker into a quick-filter distinct host,
+     * its options the clause's static `Options` or the column's distinct values (fetched + cached
+     * on the recordset provider; re-mounted once the fetch resolves so the options fill in). The
+     * picker substring-filters static options client-side, so search works without a server trip.
+     * On change it STAGES the clause (Values array) — Apply / Search commits. No-op if the picker
+     * module isn't registered.
+     *
+     * @param {string} pRecordSet @param {string} pViewContext @param {Record<string, any>} pMount
+     */
+    _mountQuickFilterDistinct(pRecordSet: string, pViewContext: string, pMount: Record<string, any>): void;
+    /**
      * Apply a text quick filter: upsert (or clear) its tagged clause, then run the standard search +
      * serialize path. Commits on blur / Enter (not per-keystroke) so the re-render never steals focus.
      *
@@ -154,6 +233,14 @@ declare class ViewRecordSetSUBSETFilters extends libPictView {
      * @param {string} pRecordSet @param {string} pViewContext @param {string} pField @param {string} pClauseKey @param {any} pValue
      */
     applyQuickFilterEntity(pRecordSet: string, pViewContext: string, pField: string, pClauseKey: string, pValue: any): void;
+    /**
+     * Stage a field's distinct quick-filter selection (the Values array of its
+     * DistinctSelectedValueList clause). Doesn't fire the search — commit happens
+     * on Apply / Search.
+     *
+     * @param {string} pRecordSet @param {string} pViewContext @param {string} pField @param {string} pClauseKey @param {Array<any>} pValues
+     */
+    applyQuickFilterDistinct(pRecordSet: string, pViewContext: string, pField: string, pClauseKey: string, pValues: Array<any>): void;
     /**
      * @param {Event} pEvent - The DOM event that triggered the search
      * @param {string} pRecordSet - The record set being filtered
@@ -215,9 +302,29 @@ declare class ViewRecordSetSUBSETFilters extends libPictView {
     /** Reflect the add-filter popover's open/closed state on its container element. */
     _paintAddFilterOpenState(): void;
     /**
-     * Position the (fixed) add-filter popover against its trigger button, flipping above when there's
-     * more room there. Fixed positioning means no ancestor overflow:hidden (the host's filter card, the
-     * slide-out drawer) can clip it — the price is we set its top/left from the trigger's rect here.
+     * Move the add-filter popover to <body>, so no ancestor overflow:hidden can clip it, carrying the
+     * resolved theme tokens with it. Same approach as pict-section-picker's _portalPop.
+     *
+     * @param {HTMLElement} pPopover - the #PRSP_AddFilter_Popover element.
+     */
+    _portalAddFilterPopover(pPopover: HTMLElement): void;
+    /**
+     * Return a closed popover to its slot beside the trigger and drop everything the portal wrote. If a
+     * re-render already put a fresh popover in the slot, the portaled one is stale and is removed.
+     *
+     * @param {HTMLElement} pPopover - the #PRSP_AddFilter_Popover element.
+     */
+    _restoreAddFilterPopover(pPopover: HTMLElement): void;
+    /**
+     * Remove any add-filter popover left on <body> by an earlier open, except the one to keep.
+     *
+     * @param {HTMLElement|null} pKeep - the popover to keep, or null to remove them all.
+     */
+    _sweepPortaledAddFilterPopover(pKeep: HTMLElement | null): void;
+    /**
+     * Place the portaled add-filter popover against its trigger in document coordinates (viewport rect
+     * plus scroll), flipping above when there's more room there. Being absolute on <body>, it then moves
+     * with the page like its trigger, so one placement per open is enough.
      *
      * @param {HTMLElement} pPopover - the #PRSP_AddFilter_Popover element (already display:block).
      */
