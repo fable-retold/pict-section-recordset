@@ -9,6 +9,8 @@ const viewRecordListHeader = require('./RecordSet-Dashboard-RecordListHeader.js'
 const viewRecordListEntry = require('./RecordSet-Dashboard-RecordListEntry.js');
 const viewPaginationBottom = require('./RecordSet-Dashboard-PaginationBottom.js');
 
+const { isOptedIn } = require('../../RecordSet-Options.js');
+
 /** @type {Record<string, any>} */
 const _DEFAULT_CONFIGURATION__Dashboard = (
 	{
@@ -195,7 +197,11 @@ class viewRecordSetDashboard extends libPictRecordSetRecordView
 		pPictRouter.router.on('/PSRS/:RecordSet/SpecificDashboard/:DashboardHash/:Offset/:PageSize', this.handleRecordSetDashboardRoute.bind(this));
 		pPictRouter.router.on('/PSRS/:RecordSet/SpecificDashboard/:DashboardHash/:Offset', this.handleRecordSetDashboardRoute.bind(this));
 		pPictRouter.router.on('/PSRS/:RecordSet/SpecificDashboard/:DashboardHash', this.handleRecordSetDashboardRoute.bind(this));
-		pPictRouter.router.resolve();
+		// With this option the app opens its address itself, once it is ready to (after a sign-in, say).
+		if (!isOptedIn(this.pict, 'RecordSetSkipRouteResolveOnAdd'))
+		{
+			pPictRouter.router.resolve();
+		}
 		return true;
 	}
 

@@ -1,5 +1,7 @@
 const libPictView = require('pict-view');
 
+const { isOptedIn } = require('../../RecordSet-Options.js');
+
 /**
  * The Bulk Delete screen — select a batch of a recordset's records and delete them together (to clean up
  * duplicates / bad imports). A searchable, paged record table with a checkbox per row + select-all; "Delete
@@ -743,6 +745,9 @@ class viewRecordSetBulkDelete extends libPictView
 		let tmpDeleted = 0;
 		let tmpFailed = 0;
 		let tmpBlocked = 0;
+		// Why deletes failed, each reason once: most of a table's records are refused for the same one.
+		const tmpReasons = new Set();
+		const tmpTellWhy = isOptedIn(this.pict, 'RecordSetRejectRefusedWrites', this._recordSet);
 		for (let i = 0; i < tmpSelectedIDs.length; i++)
 		{
 			const tmpID = tmpSelectedIDs[i];
@@ -766,6 +771,7 @@ class viewRecordSetBulkDelete extends libPictView
 				{
 					// A relationship failed to move — do NOT delete (it would orphan the un-moved rows).
 					tmpFailed++;
+					tmpReasons.add('related records could not be reassigned');
 					this.pict.log.error(`BulkDelete: repoint for ${this._recordSet} ${tmpID} -> ${tmpTo} had ${tmpRepoint.failed} failure(s); skipping delete.`);
 					continue;
 				}
@@ -780,12 +786,23 @@ class viewRecordSetBulkDelete extends libPictView
 			catch (pError)
 			{
 				tmpFailed++;
-				this.pict.log.error(`BulkDelete: delete failed for ${this._recordSet} ${tmpID}.`, pError);
+				if (tmpTellWhy)
+				{
+					tmpReasons.add(String(pError?.message || pError));
+				}
+				this.pict.log.error(`BulkDelete: delete failed for ${this._recordSet} ${tmpID}${tmpTellWhy ? `: ${pError?.message || pError}` : '.'}`, pError);
 			}
 		}
 
-		this._toast(`Deleted ${tmpDeleted}${tmpFailed > 0 ? `, ${tmpFailed} failed` : ''}${tmpBlocked > 0 ? `, ${tmpBlocked} skipped (no replacement)` : ''}.`,
-			(tmpFailed > 0 || tmpBlocked > 0) ? 'error' : 'success');
+		let tmpWhy = '';
+		if (tmpTellWhy && (tmpReasons.size > 0))
+		{
+			tmpWhy = ` (${Array.from(tmpReasons).slice(0, 3).join('; ')}${(tmpReasons.size > 3) ? '; …' : ''})`;
+		}
+		const tmpOutcome = `Deleted ${tmpDeleted}${tmpFailed > 0 ? `, ${tmpFailed} failed${tmpWhy}` : ''}${tmpBlocked > 0 ? `, ${tmpBlocked} skipped (no replacement)` : ''}.`;
+		// With reasons in it, the toast stays up long enough to read them.
+		const tmpToastOptions = tmpWhy ? [ { duration: Math.max(6000, tmpOutcome.length * 60) } ] : [];
+		this._toast(tmpOutcome, (tmpFailed > 0 || tmpBlocked > 0) ? 'error' : 'success', ...tmpToastOptions);
 
 		// The single-record advanced flow returns to the list once its record is gone.
 		if (this._presetRecordID && tmpDeleted > 0)
@@ -861,13 +878,13 @@ class viewRecordSetBulkDelete extends libPictView
 		return (typeof pLabel === 'string' && pLabel.length > 1 && pLabel.slice(-1).toLowerCase() === 's') ? pLabel.slice(0, -1) : pLabel;
 	}
 
-	/** Non-blocking notification via the host modal's toast, when available. */
-	_toast(pMessage, pType)
+	/** Non-blocking notification via the host modal's toast, when available. @param {any} pMessage @param {any} [pType] @param {Record<string, any>} [pOptions] - more of the toast's options */
+	_toast(pMessage, pType, pOptions)
 	{
 		const tmpModal = this.pict.views['Pict-Section-Modal'];
 		if (tmpModal && typeof tmpModal.toast === 'function')
 		{
-			tmpModal.toast(pMessage, { type: pType || 'info' });
+			tmpModal.toast(pMessage, Object.assign({ type: pType || 'info' }, pOptions));
 		}
 	}
 }

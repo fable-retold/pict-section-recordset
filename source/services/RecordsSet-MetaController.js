@@ -38,6 +38,8 @@ const _DEFAULT_CONFIGURATION =
 
 const libFormsTemplateProvider = require('pict-section-form').PictFormTemplateProvider;
 
+const { isOptedIn, recordText } = require('../RecordSet-Options.js');
+
 class RecordSetMetacontroller extends libFableServiceProviderBase
 {
 	constructor(pFable, pOptions, pServiceHash)
@@ -83,10 +85,18 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 		//FIXME: this duplicates a behavior in pict-section-form - figure out how we want this coupled dependency to work.
 		this.fable.addProviderSingleton('PictFormSectionDefaultTemplateProvider', libFormsTemplateProvider.default_configuration, libFormsTemplateProvider);
 
-		this.pict.MetaTemplate.addPatternBoth('{~ProcessCell:', '~}', (pHash, pData, fCallback)=>
-		{ 
-			const field = this.pict.resolveStateFromAddress(pHash, pData, fCallback);
-			return fCallback(null, this.pict.manifest.getValueByHash(pData.Payload, field));
+		// What another tag writes, for a place in a page's markup: {~RecordText:D:Record.Title~} is {~D:Record.Title~}, escaped for
+		// an app with RecordSetEscapeText.
+		this.pict.MetaTemplate.addPatternBoth('{~RecordText:', '~}', (pHash, pData, pContextArray, pScope, pState) =>
+			recordText(this.pict, this.pict.parseTemplate(`{~${ pHash }~}`, pData, null, pContextArray, pScope, pState)),
+		(pHash, pData, fCallback, pContextArray, pScope, pState) =>
+			this.pict.parseTemplate(`{~${ pHash }~}`, pData, (pError, pText) => fCallback(pError, recordText(this.pict, pText)), pContextArray, pScope, pState));
+
+		// The cell of a column with no template of its own. What the record says is markup, unless the app has RecordSetEscapeText.
+		this.pict.MetaTemplate.addPatternBoth('{~ProcessCell:', '~}', (pHash, pData) =>
+		{
+			const field = this.pict.resolveStateFromAddress(pHash, pData);
+			return recordText(this.pict, this.pict.manifest.getValueByHash(pData.Payload, field));
 		}, async (pHash, pData, fCallback) =>
 		{
 			const field = this.pict.resolveStateFromAddress(pHash, pData, fCallback);
@@ -126,7 +136,7 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 					// matches how a found-but-nameless entity already renders.
 					if (!entity || (entity.Error && entity.StatusCode))
 					{
-						return fCallback(null, value);
+						return fCallback(null, recordText(this.pict, value));
 					}
 					if (remote === 'User')
 					{
@@ -147,6 +157,8 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 					{
 						value = entity.Hash;
 					}
+					// The name is a record's; the link or the preview trigger that goes around it is ours.
+					value = recordText(this.pict, value);
 					if (this.pict.PictSectionRecordSet.recordSetProviderConfigurations[remote])
 					{
 						// A registered preview card supersedes the plain link: the trigger opens the anchored
@@ -169,8 +181,9 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 					this.pict.log.error(`[RecordSet-MetaController]  Unable to fetch entity: ${ e }`);
 					return fCallback(e, '');
 				}
+				return fCallback(null, value);
 			}
-			return fCallback(null, value);
+			return fCallback(null, recordText(this.pict, value));
 		});
 	}
 
@@ -584,7 +597,7 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 			const tmpDependents = tmpDependentManager.getDependentsForRecordSet(pRecordSet);
 			for (let i = 0; i < tmpDependents.length; i++)
 			{
-				const tmpRepoint = await tmpDependentManager.repointDependent(tmpDependents[i], pFromID, pToID);
+				const tmpRepoint = await tmpDependentManager.repointDependent(tmpDependents[i], pFromID, pToID, pRecordSet);
 				tmpResult.dependents.push(Object.assign({ Entity: tmpDependents[i].Entity, FKField: tmpDependents[i].FKField }, tmpRepoint));
 				tmpResult.repointed += tmpRepoint.repointed;
 				tmpResult.failed += tmpRepoint.failed;
@@ -856,14 +869,16 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 			const tmpPictDashboard = descriptor.PictDashboard;
 			if (tmpPictDashboard?.Equation && !tmpPictDashboard.ValueTemplate)
 			{
+				// The result of an equation can be what the record says.
+				const tmpSolve = isOptedIn(this.pict, 'RecordSetEscapeText') ? '{~RecordText:SBR' : '{~SBR';
 				//FIXME: is this the right mapping?
 				if (tmpPictDashboard.EquationNamespaceScope === 'Full')
 				{
-					tmpPictDashboard.ValueTemplate = '{~SBR:Record.Data.PictDashboard.Equation::Pict.PictSectionRecordSet.getManifest(Record.Data.ManifestHash)~}';
+					tmpPictDashboard.ValueTemplate = `${ tmpSolve }:Record.Data.PictDashboard.Equation::Pict.PictSectionRecordSet.getManifest(Record.Data.ManifestHash)~}`;
 				}
 				else
 				{
-					tmpPictDashboard.ValueTemplate = '{~SBR:Record.Data.PictDashboard.Equation:Record.Payload:Pict.PictSectionRecordSet.getManifest(Record.Data.ManifestHash)~}';
+					tmpPictDashboard.ValueTemplate = `${ tmpSolve }:Record.Data.PictDashboard.Equation:Record.Payload:Pict.PictSectionRecordSet.getManifest(Record.Data.ManifestHash)~}`;
 				}
 			}
 			if (!tmpPictDashboard.ValueTemplate)

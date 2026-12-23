@@ -623,7 +623,7 @@ class viewRecordSetAssociateBulk extends libPictView
 		{
 			try
 			{
-				await this.manager.removeJoin(this._associationHash, tmpDiff.toRemove[i]);
+				await this.manager.removeJoin(this._associationHash, tmpDiff.toRemove[i], this._anchorRecordSet);
 				tmpRemoved++;
 			}
 			catch (pError)

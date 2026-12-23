@@ -45,7 +45,7 @@ const dashboardManifest = {
             Key: 'ProductName',
             DisplayName: 'Product',
             PictDashboard: {
-                ValueTemplate: '{~D:Record.Data.ProductName~}'
+                ValueTemplate: '{~D:Record.Payload.ProductName~}'
             }
         },
         {
@@ -53,7 +53,7 @@ const dashboardManifest = {
             DisplayName: 'Revenue',
             ManifestHash: 'Currency',
             PictDashboard: {
-                ValueTemplate: '${~D:Record.Data.Revenue~}'
+                ValueTemplate: '${~D:Record.Payload.Revenue~}'
             }
         },
         {
@@ -126,7 +126,7 @@ TableCells: [
         Key: 'Name',
         DisplayName: 'Name',
         PictDashboard: {
-            ValueTemplate: '{~D:Record.Data.Name~}'
+            ValueTemplate: '{~D:Record.Payload.Name~}'
         }
     }
 ]
@@ -156,8 +156,8 @@ TableCells: [
         DisplayName: 'Status',
         PictDashboard: {
             ValueTemplate: /*html*/`
-                <span class="badge badge-{~D:Record.Data.Status~}">
-                    {~D:Record.Data.Status~}
+                <span class="badge badge-{~D:Record.Payload.Status~}">
+                    {~D:Record.Payload.Status~}
                 </span>
             `
         }

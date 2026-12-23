@@ -217,18 +217,21 @@ declare class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase 
      * Create a new record.
      *
      * @param {Record<string, any>} pRecord - The record to create.
+     * @return {Promise<any>} The API's answer. Rejects when there is none, and with RecordSetRejectRefusedWrites also for a refusal.
      */
     createRecord(pRecord: Record<string, any>): Promise<any>;
     /**
      * Update a record.
      *
      * @param {Record<string, any>} pRecord - The record to update.
+     * @return {Promise<any>} The API's answer. Rejects when there is none, and with RecordSetRejectRefusedWrites also for a refusal.
      */
     updateRecord(pRecord: Record<string, any>): Promise<any>;
     /**
      * Delete a record.
      *
      * @param {Record<string, any>} pRecord - The record to delete.
+     * @return {Promise<any>} The API's answer. Rejects when there is none, and with RecordSetRejectRefusedWrites also for a refusal.
      */
     deleteRecord(pRecord: Record<string, any>): Promise<any>;
     /**

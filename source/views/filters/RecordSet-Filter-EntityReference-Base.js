@@ -1,4 +1,13 @@
 const ViewRecordSetSUBSETFilterBase = require('./RecordSet-Filter-Base');
+const { isOptedIn } = require('../../RecordSet-Options.js');
+
+// The two templates the MeadowEndpoints provider gives a clause for the name of a record, and what stands in for them in an app
+// with RecordSetEscapeText. An app's own template is written as it is.
+const ESCAPED_DISPLAY_TEMPLATES =
+{
+	'{~D:Record.Name~}': '{~RecordText:D:Record.Name~}',
+	'{~D:Record.Data.NameFirst~} {~D:Record.Data.NameLast~}': '{~RecordText:D:Record.Data.NameFirst~} {~RecordText:D:Record.Data.NameLast~}',
+};
 
 /**
  * Shared base for the four entity-reference filter types — Internal/External join × single/list.
@@ -217,6 +226,11 @@ class ViewRecordSetSUBSETFilterEntityReferenceBase extends ViewRecordSetSUBSETFi
 		}
 		if (!pRecord.SearchResults) { pRecord.SearchResults = []; }
 		if (!pRecord.SelectedValues) { pRecord.SelectedValues = []; }
+		if (isOptedIn(this.pict, 'RecordSetEscapeText') && (pRecord.ExternalRecordDisplayTemplate in ESCAPED_DISPLAY_TEMPLATES))
+		{
+			// Here and not where a clause is made, so that a filter saved before the option was set is covered too.
+			pRecord.ExternalRecordDisplayTemplate = ESCAPED_DISPLAY_TEMPLATES[pRecord.ExternalRecordDisplayTemplate];
+		}
 	}
 
 	// --- Table UI search/select methods (consolidated from the 4 legacy views) ---

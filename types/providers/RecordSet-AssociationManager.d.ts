@@ -138,9 +138,10 @@ declare class PictRecordSetAssociationManager extends libPictProvider {
      * @param {string} pAssociationHash
      * @param {string} pThisRecordSetName
      * @param {string|number} pThisID
+     * @param {boolean} [pMustRead] - Reject when the rows cannot be read, instead of giving an empty list.
      * @return {Promise<Array<Record<string, any>>>}
      */
-    listJoinRecords(pAssociationHash: string, pThisRecordSetName: string, pThisID: string | number): Promise<Array<Record<string, any>>>;
+    listJoinRecords(pAssociationHash: string, pThisRecordSetName: string, pThisID: string | number, pMustRead?: boolean): Promise<Array<Record<string, any>>>;
     /**
      * Fetch the join rows for MANY "this side" ids at once (`FBL~<thisIDField>~INN~<ids>`). Drives the
      * dual-column matrix screen's existing-pair dedup, so cross-linking never creates duplicate joins.
@@ -203,9 +204,10 @@ declare class PictRecordSetAssociationManager extends libPictProvider {
      *
      * @param {string} pAssociationHash
      * @param {Record<string, any>} pJoinRecord
+     * @param {string} [pThisRecordSetName] - The record set the user works on, for its RecordSetRejectRefusedWrites.
      * @return {Promise<Record<string, any>>}
      */
-    removeJoin(pAssociationHash: string, pJoinRecord: Record<string, any>): Promise<Record<string, any>>;
+    removeJoin(pAssociationHash: string, pJoinRecord: Record<string, any>, pThisRecordSetName?: string): Promise<Record<string, any>>;
     /**
      * Update the config columns of an existing join row (a "rich" join's per-association settings, e.g.
      * Journal / Spreadsheet / Ordinal). Merges pValues over the join record and PUTs it.
@@ -213,9 +215,10 @@ declare class PictRecordSetAssociationManager extends libPictProvider {
      * @param {string} pAssociationHash
      * @param {Record<string, any>} pJoinRecord - the full join row (as carried by listAssociatedRecords).
      * @param {Record<string, any>} pValues - the columns to change.
+     * @param {string} [pThisRecordSetName] - The record set the user works on, for its RecordSetRejectRefusedWrites.
      * @return {Promise<Record<string, any>>}
      */
-    updateJoin(pAssociationHash: string, pJoinRecord: Record<string, any>, pValues: Record<string, any>): Promise<Record<string, any>>;
+    updateJoin(pAssociationHash: string, pJoinRecord: Record<string, any>, pValues: Record<string, any>, pThisRecordSetName?: string): Promise<Record<string, any>>;
     /**
      * Repoint every join row that references `pFromID` (on the given recordset's side) so it references
      * `pToID` instead — the many-to-many half of reassociation-on-delete ("this author's books now belong

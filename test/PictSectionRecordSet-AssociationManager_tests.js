@@ -13,6 +13,24 @@ const Expect = Chai.expect;
 const libPict = require('pict');
 
 const libAssociationManager = require('../source/providers/RecordSet-AssociationManager.js');
+const libCardManager = require('../source/providers/RecordSet-CardManager.js');
+const libCardTemplate = require('../source/templates/Pict-Template-RecordCard.js');
+const libAssociationEditor = require('../source/views/associate/RecordSet-AssociationEditor.js');
+const libAssociateBulk = require('../source/views/associate/RecordSet-AssociateBulk.js');
+const libAssociateMatrix = require('../source/views/associate/RecordSet-AssociateMatrix.js');
+const libAssociateUnlink = require('../source/views/associate/RecordSet-AssociateUnlink.js');
+
+// Where RecordSetRejectRefusedWrites is set, and whether a refusal then counts as a failure.
+const REJECT_SETTINGS =
+[
+	{ Name: 'without RecordSetRejectRefusedWrites', Rejects: false },
+	{ Name: 'with RecordSetRejectRefusedWrites for the app', App: true, Rejects: true },
+	{ Name: 'with RecordSetRejectRefusedWrites for the record set', RecordSet: true, Rejects: true },
+	{ Name: 'with RecordSetRejectRefusedWrites for the app and not for the record set', App: true, RecordSet: false, Rejects: false },
+];
+
+// How meadow-endpoints refuses with `SendErrorStatusCodes: false`: the status is 200.
+const REFUSAL = { Error: 'You do not have rights to do that.', StatusCode: 403 };
 
 suite
 (
@@ -530,6 +548,29 @@ suite
 					Expect(tmpUpdate[2]).to.deep.equal({ IDProjectObservationManifestJoin: 3, ObservationManifestName: 'New' }, 'the name-keyed this-side column is repointed.');
 				});
 
+				for (const tmpCase of REJECT_SETTINGS)
+				{
+					test(`${ tmpCase.Name }, a refused join counts as ${ tmpCase.Rejects ? 'failed' : 'done' }, and so does a list that cannot be read`, async () =>
+					{
+						_Pict.settings.RecordSetRejectRefusedWrites = tmpCase.App;
+						_Pict.PictSectionRecordSet = { recordSetProviderConfigurations: { Author: { RecordSetRejectRefusedWrites: tmpCase.RecordSet } } };
+						_Stub.createEntity = _Stub.updateEntity = _Stub.deleteEntity = (pEntity, pRecordOrID, fCallback) => fCallback(null, REFUSAL);
+
+						const tmpJoin = { IDBookAuthorJoin: 11, IDAuthor: 1, IDBook: 7 };
+						const fOutcome = (pPromise) => pPromise.then((pAnswer) => pAnswer.Error, (pError) => `failed: ${ pError.message } (${ pError.StatusCode })`);
+						const tmpOutcome = tmpCase.Rejects ? `failed: ${ REFUSAL.Error } (403)` : REFUSAL.Error;
+						Expect(await fOutcome(_Manager.createJoin('BookAuthor', 'Author', 1, 7))).to.equal(tmpOutcome);
+						Expect(await fOutcome(_Manager.updateJoin('BookAuthor', tmpJoin, { Ordinal: 2 }, 'Author'))).to.equal(tmpOutcome);
+						Expect(await fOutcome(_Manager.removeJoin('BookAuthor', tmpJoin, 'Author'))).to.equal(tmpOutcome);
+
+						stubJoinsByAnchor('IDAuthor', { '1': [ tmpJoin, { IDBookAuthorJoin: 12, IDAuthor: 1, IDBook: 8 } ], '2': [ { IDBookAuthorJoin: 20, IDAuthor: 2, IDBook: 7 } ] });
+						Expect(await _Manager.repointJoins('BookAuthor', 'Author', 1, 2)).to.deep.equal(tmpCase.Rejects ? { repointed: 0, deletedDuplicate: 0, failed: 2 } : { repointed: 1, deletedDuplicate: 1, failed: 0 });
+
+						_Stub.getEntitySet = (pEntity, pFilter, fCallback) => fCallback(new Error('The server is gone.'));
+						Expect(await _Manager.repointJoins('BookAuthor', 'Author', 1, 2)).to.deep.equal({ repointed: 0, deletedDuplicate: 0, failed: tmpCase.Rejects ? 1 : 0 });
+					});
+				}
+
 				test('getAssociationsForRecordSet returns every association a recordset participates in', () =>
 				{
 					_Manager.addAssociation('BookStoreCatalog',
@@ -543,6 +584,84 @@ suite
 					Expect(_Manager.getAssociationsForRecordSet('BookStore')).to.deep.equal([ 'BookStoreCatalog' ]);
 					Expect(_Manager.getAssociationsForRecordSet('Nonexistent')).to.deep.equal([]);
 				});
+			});
+
+		suite
+		(
+			'The association screens',
+			() =>
+			{
+				const SAID =
+				{
+					true: [ '1 association(s) could not be added.', 'Could not save the change.', 'Could not remove the association.', 'Added 0, removed 0, 2 failed.', '0 unlinked, 1 failed.', '1 failed.' ],
+					false: [ 'Added 1, removed 1.', '1 unlinked.', '1 link created.' ],
+				};
+				for (const tmpRejects of [ true, false ])
+				{
+					test(`${ tmpRejects ? 'with RecordSetRejectRefusedWrites on the record set the user works on' : 'without RecordSetRejectRefusedWrites' }, a refused link is said to have ${ tmpRejects ? 'failed' : 'worked' }`, async () =>
+					{
+						_Pict.PictSectionRecordSet = { recordSetProviderConfigurations: { Book: { RecordSetRejectRefusedWrites: tmpRejects }, Author: {} } };
+						const tmpToasts = [];
+						_Pict.views['Pict-Section-Modal'] = { toast: (pMessage) => tmpToasts.push(pMessage), confirm: async () => true };
+						const tmpJoin = { IDBookAuthorJoin: 5, IDBook: 1, IDAuthor: 7 };
+						_Stub.JoinRows = [ tmpJoin ];
+						_Stub.OtherRows = [ { IDAuthor: 7, Name: 'Ann' } ];
+						_Stub.createEntity = _Stub.updateEntity = _Stub.deleteEntity = (pEntity, pRecordOrID, fCallback) => fCallback(null, REFUSAL);
+
+						document.body.innerHTML = '<div id="Tab"></div>';
+						const tmpEditor = _Pict.addView('BookAuthors', { AssociationHash: 'BookAuthor', ThisRecordSet: 'Book', ThisID: 1, DefaultDestinationAddress: '#Tab' }, libAssociationEditor);
+						await tmpEditor.renderEditor();
+						_Pict.AppData.PRSPAssocPicker = { [tmpEditor.safeKey]: 9 };
+						await tmpEditor.addStaged();
+						await tmpEditor.updateField(5, 'Role', 'Editor');
+						await tmpEditor.removeItem(5);
+
+						const tmpBulk = _Pict.addView('Bulk', {}, libAssociateBulk);
+						Object.assign(tmpBulk, { _associationHash: 'BookAuthor', _anchorRecordSet: 'Book', _anchorID: 1, renderScreen: async () => true, _computeReconcileDiff: () => ({ toCreate: [ 9 ], toRemove: [ tmpJoin ] }) });
+						await tmpBulk.applyReconcile();
+
+						const tmpUnlink = _Pict.addView('Unlink', {}, libAssociateUnlink);
+						tmpUnlink.renderUnlink = async () => true;
+						tmpUnlink.handleUnlinkRoute({ data: { Association: 'BookAuthor', AnchorRecordSet: 'Book', AnchorID: 1 } });
+						Object.assign(tmpUnlink, { _items: [ { JoinID: 5, JoinRecord: tmpJoin } ], _selected: { 5: true } });
+						await tmpUnlink.unlinkSelected();
+
+						const tmpMatrix = _Pict.addView('Matrix', {}, libAssociateMatrix);
+						const tmpSides = _Manager.resolveSides('BookAuthor', 'Book');
+						Object.assign(tmpMatrix, { _associationHash: 'BookAuthor', _side: { Left: { side: tmpSides.thisSide, selected: { 2: true } }, Right: { side: tmpSides.otherSide, selected: { 9: true } } }, _renderSideTable: () => {}, updateStats: () => {} });
+						await tmpMatrix.associateMatrix();
+
+						Expect(tmpToasts).to.deep.equal(SAID[String(tmpRejects)]);
+					});
+				}
+
+				for (const tmpEscaped of [ false, true ])
+				{
+					test(tmpEscaped ? 'with RecordSetEscapeText, names, chips and values read as text' : 'names and chips are written as HTML', async () =>
+					{
+						const HOSTILE_TEXT = '<img src=x onerror=alert(1)> & "Sons"';
+						_Pict.settings.RecordSetEscapeText = tmpEscaped;
+						_Pict.addTemplate(libCardTemplate);
+						_Pict.addProvider('RecordSetCardManager', {}, libCardManager);
+						_Manager.addAssociation('BookAuthor',
+							{
+								JoinEntity: 'BookAuthorJoin', JoinEditableFields: [ { Field: 'Role', Type: 'text' } ],
+								SideA: { RecordSet: 'Book', IDField: 'IDBook', DisplayField: 'Title' },
+								SideB: { RecordSet: 'Author', IDField: 'IDAuthor', DisplayField: 'Name', ChipFields: [ 'Country' ] },
+							});
+						_Stub.JoinRows = [ { IDBookAuthorJoin: 5, IDBook: 1, IDAuthor: 7, Role: tmpEscaped ? HOSTILE_TEXT : 'Editor' } ];
+						_Stub.OtherRows = [ { IDAuthor: 7, Name: HOSTILE_TEXT, Country: HOSTILE_TEXT } ];
+						document.body.innerHTML = '<div id="Tab"></div>';
+						const tmpEditor = _Pict.addView('BookAuthors', { AssociationHash: 'BookAuthor', ThisRecordSet: 'Book', ThisID: 1, DefaultDestinationAddress: '#Tab' }, libAssociationEditor);
+						await tmpEditor.renderEditor();
+
+						Expect(document.querySelectorAll('#Tab .prsp-assoc-row').length).to.equal(1);
+						Expect(document.querySelectorAll('#Tab img').length).to.equal(tmpEscaped ? 0 : 2);
+						Expect(document.querySelector('#Tab .prsp-assoc-row-name').textContent).to.equal(tmpEscaped ? HOSTILE_TEXT : ' & "Sons"');
+						Expect(document.querySelector('#Tab .prsp-assoc-chip').textContent).to.equal(tmpEscaped ? HOSTILE_TEXT : ' & "Sons"');
+						Expect(document.querySelector('#Tab input[type="text"]').value).to.equal(tmpEscaped ? HOSTILE_TEXT : 'Editor');
+					});
+				}
 			});
 	}
 );

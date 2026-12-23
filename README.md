@@ -81,6 +81,127 @@ Meadow soft-deletes: lists normally return only `Deleted = 0` rows. Set `RecordS
 
 Deleted rows render at reduced opacity (`prsp-row-deleted`), and their default **View** link routes to `/PSRS/:RecordSet/ViewDeleted/:GUID` — a read route whose lookup explicitly includes soft-deleted records (a plain View would find nothing) and which renders a "This record has been deleted" banner above the record. Pair with the audit tier's *Deleted / Deleted on / Deleted by* columns in the column chooser.
 
+## Options
+
+These options change how the module behaves. Each one is off until you set it to `true`, so an app that takes a new version and sets none of them works as it did before.
+
+| Option | Set it for | When it is on |
+|---|---|---|
+| [`RecordSetRejectRefusedWrites`](#refused-writes) | the app or a record set | A save, create or delete that the API refuses counts as failed. The page stays as it is and says why. |
+| [`RecordSetReadFreshRecord`](#fresh-records) | the app or a record set | The record page reads the record from the server every time it opens, and what you type stays on the page until you save it. |
+| [`RecordSetEscapeText`](#text-as-text) | the app | Text from a record is shown as text, so markup in it is not drawn. |
+| [`RecordSetSkipRouteResolveOnAdd`](#opening-an-app-at-a-link) | the app | The app decides when the address it was opened at is shown, for example after a sign-in. |
+| [`RecordSetReadSuppressEditButton`](#record-page-buttons) | the app or a record set | The record page has no **Edit** button. |
+| [`RecordSetReadSuppressDeleteButton`](#record-page-buttons) | the app or a record set | The record page has no **Delete** button. |
+
+Set an option for the whole app in the pict settings, or for one record set in its configuration. When both say something, the record set wins, so `false` on a record set switches off what the app switched on. A record provider that you add yourself does not see the record set's configuration: put `RecordSetRejectRefusedWrites` and `RecordSetReadFreshRecord` among the provider's own options too.
+
+```javascript
+const pict = new Pict(
+    {
+        "RecordSetRejectRefusedWrites": true,
+        "RecordSetReadFreshRecord": true,
+        "DefaultRecordSetConfigurations":
+        [
+            { "RecordSet": "Book", "RecordSetType": "MeadowEndpoint" },
+            { "RecordSet": "AuditEntry", "RecordSetType": "MeadowEndpoint", "RecordSetReadSuppressEditButton": true, "RecordSetReadSuppressDeleteButton": true }
+        ]
+    });
+```
+
+### Refused writes
+
+*`RecordSetRejectRefusedWrites`, for the app or a record set. Off by default.*
+
+When it is off, `createRecord()`, `updateRecord()` and `deleteRecord()` of the MeadowEndpoints provider resolve with whatever the API answers, also when it refuses. They reject only when there is no answer, or none they can read. After a refusal the pages go on:
+
+- A refused save goes back to the record and says nothing. For about ten seconds after the record was read, the page shows the typed values as if they had been saved, and after that the stored ones.
+- A refused delete says "Record deleted".
+- A refused create opens the page of a record that does not exist.
+- **Reassign & delete** also deletes a record when its related records could not be listed, or when the API refused to change them with a 200.
+
+When it is on, a refusal rejects with an `Error`. Its `message` is the API's reason and its `StatusCode` is the HTTP status. On the pages:
+
+- The edit and create forms stay open with what was typed.
+- A refused delete stays on the record page.
+- Bulk delete counts the record as failed, keeps it selected and names the reason.
+- **Reassign & delete** keeps the record unless all of its related records were moved.
+- The association tab and the associate screens count a refused link as failed. The matrix screen goes by the record set of its left table.
+- A toast gives the reason. It needs the [pict-section-modal](https://github.com/fable-retold/pict-section-modal) view, registered as `Pict-Section-Modal`. Without that view the reason only goes to the log.
+
+A status above 299 is a refusal. So is an answer that has an `Error` and no ID of the record, which is what `meadow-endpoints` sends when it is set to `SendErrorStatusCodes: false`.
+
+Before you switch it on, look for code of your own that calls one of these methods, or a page's `save()`, and then reads `result.Error`. It has to catch the rejection instead. The **Save** button waits for nothing, so a refused save also reaches the browser as an unhandled rejection, as a save does today when the server is gone.
+
+### Fresh records
+
+*`RecordSetReadFreshRecord`, for the app or a record set. Off by default.*
+
+When it is off, the record page takes the record from the entity provider's cache if it was read in the last ten seconds or so, and the edit form writes into that cached record. What was typed and then cancelled can therefore still show for a moment, on this page and on others that show the record.
+
+When it is on, the page reads the record from the server every time it opens, and the form works on a copy. An answer that comes after the user has gone on to something else is dropped. When the record cannot be read, a toast says why and the page stays as it was. After a save, that is the form, although the record was saved.
+
+Use it together with `RecordSetRejectRefusedWrites`. With only that one, **Cancel** after a refused save shows the refused values until the cache lets go of them. With only this one, a refused save shows the stored values again without a word.
+
+With a record provider of your own, the page takes a copy (as JSON) of what your `getRecordByGUID()` returns. If that method has a cache, it has to read the record again after a save.
+
+### Text as text
+
+*`RecordSetEscapeText`, for the app. Off by default.*
+
+When it is off, what a record says is written into the page as HTML. Markup in it is drawn, `&amp;` reads as `&`, and a value such as `<img src=x onerror="…">` runs in the browser of whoever opens the page.
+
+When it is on, these show the text as it is stored:
+
+- List and dashboard cells without a template of their own, including computed columns and the names of linked records.
+- The heading of the record page, and the GUID and the users' names in its **Details**.
+- The names, chips and values on the association tab.
+- The choices of a filter that lists a column's values, and the names in a filter on a linked user.
+- A record's GUID in the address of a link to it.
+
+The Basic and Tab record pages also leave out the HTML comment that holds the page's data, because a record's text can end a comment.
+
+It does not reach templates of your own, registered preview cards, or the tables of the bulk delete, associate, matrix and unlink screens. In a template of your own, write `{~RecordText:D:Record.Payload.Title~}` in place of `{~D:Record.Payload.Title~}`: it does the same for any tag, and follows the option. A `DisplayTitle` that you set in `onBeforeRenderRead()` is written as you give it. The one you receive there is already escaped.
+
+If your records hold markup that should be drawn, give those columns a `ValueTemplate`, or leave this option off.
+
+### Opening an app at a link
+
+*`RecordSetSkipRouteResolveOnAdd`, for the app. Off by default.*
+
+Every page of the module has an address, such as `#/PSRS/Book/List`. When it is off, adding the list and dashboard routes shows the page at the address the app was opened at. That also happens when [pict-router](https://github.com/fable-retold/pict-router) was told to wait.
+
+An app with a sign-in has to wait until somebody is signed in. It sets this option, tells pict-router to wait too, and opens the address itself once it is ready:
+
+```javascript
+// In the pict settings
+"RecordSetSkipRouteResolveOnAdd": true,
+"RouterSkipRouteResolveOnAdd": true
+
+// After the sign-in
+if (!pict.providers.PictRouter.navigateCurrent())
+{
+    // No address: show the app's home page
+}
+```
+
+Instead of the `RouterSkipRouteResolveOnAdd` setting, the `PictRouter` provider can have `SkipRouteResolveOnAdd: true` among its options. Without the `navigateCurrent()` call the page stays empty. After a sign-out, reload the page: `navigateCurrent()` draws nothing at an address that is already open.
+
+### Record page buttons
+
+*`RecordSetReadSuppressEditButton` and `RecordSetReadSuppressDeleteButton`, for the app or a record set. Off by default.*
+
+The record page has an **Edit** and a **Delete** button. These options hide one or both, for example when a table is read-only. They hide the button and nothing else: the edit form still opens at `/PSRS/:RecordSet/Edit/:GUID`, so the server has to refuse the writes it does not want.
+
+In a button bar of your own they hide the elements with the IDs `PRSP-Read-EditButton` and `PRSP-Read-DeleteButton`.
+
+### What 1.28.0 changes without an option
+
+Two things that threw an error now work:
+
+- Once a list had been shown, its columns could not be written as JSON ("Converting circular structure to JSON"), and neither could the configuration or the manifest they come from. When the columns were given as objects, a record page opened from the list stayed blank. With `LogNoisiness` above 0, every list ended in that error; now it writes its data to the log.
+- The `{~ProcessCell:~}` tag threw an error in a template that was parsed without a callback. It now returns the value.
+
 ## Associations (joined-entity management)
 
 First-class, opt-in UI for managing many-to-many **joins** (the `XxxYyyJoin` convention — a join row with its own `ID<Join>` plus an `ID<X>` and `ID<Y>`). Three interfaces, all driven by light configuration:
@@ -121,7 +242,7 @@ An entity value of `true` opts it in, `false` opts it out, and an object opts it
 - [pict-provider](https://github.com/fable-retold/pict-provider) - Data provider base class
 - [pict-section-form](https://github.com/fable-retold/pict-section-form) - Form section component
 - [pict-section-picker](https://github.com/fable-retold/pict-section-picker) - Searchable entity picker (the association add control)
-- [pict-section-modal](https://github.com/fable-retold/pict-section-modal) - Modal/confirm dialogs (association remove confirmation)
+- [pict-section-modal](https://github.com/fable-retold/pict-section-modal) - Modal/confirm dialogs and toasts (association remove confirmation, the reason a write was refused)
 
 ## License
 

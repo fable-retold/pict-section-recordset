@@ -1,5 +1,7 @@
 const libPictView = require('pict-view');
 
+const { isOptedIn } = require('../RecordSet-Options.js');
+
 /** @type {Record<string, any>} */
 const _DEFAULT_CONFIGURATION_Base_View = (
 {
@@ -79,6 +81,43 @@ class viewPictSectionRecordSetViewBase extends libPictView
 	{
 		this.pict.log.trace(`View [${this.options.ViewIdentifier}]::[${this.Hash}] addRoutes called.`);
 		return true;
+	}
+
+	/**
+	 * Say in an error toast that a write was not done, and why. Only for a record set with RecordSetRejectRefusedWrites.
+	 *
+	 * @param {string} pRecordSet - The record set the write was for.
+	 * @param {string} pWhat - What was not done, e.g. 'Could not save the record'.
+	 * @param {any} pError - What the provider rejected with; its message is the reason.
+	 * @return {boolean} False when the record set does not have the option.
+	 */
+	_toastWriteFailure(pRecordSet, pWhat, pError)
+	{
+		if (!isOptedIn(this.pict, 'RecordSetRejectRefusedWrites', pRecordSet))
+		{
+			return false;
+		}
+		this._toastFailure(pRecordSet, pWhat, pError);
+		return true;
+	}
+
+	/**
+	 * Say in the log and, with the modal view, in a toast what did not work and why.
+	 *
+	 * @param {string} pRecordSet - The record set.
+	 * @param {string} pWhat - What did not work, e.g. 'Could not save the record'.
+	 * @param {any} pError - Its message is the reason.
+	 */
+	_toastFailure(pRecordSet, pWhat, pError)
+	{
+		const tmpMessage = `${ pWhat }: ${ pError?.message || pError }`;
+		this.pict.log.error(`RecordSet [${ pRecordSet }]: ${ tmpMessage }`, pError);
+		const tmpModal = this.pict.views['Pict-Section-Modal'];
+		if (tmpModal && typeof tmpModal.toast === 'function')
+		{
+			// Up long enough to read it.
+			tmpModal.toast(tmpMessage, { type: 'error', duration: Math.max(6000, tmpMessage.length * 60) });
+		}
 	}
 
 	/**

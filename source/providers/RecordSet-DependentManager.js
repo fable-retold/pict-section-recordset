@@ -1,5 +1,7 @@
 const libPictProvider = require('pict-provider');
 
+const { isOptedIn, getWriteFailure } = require('../RecordSet-Options.js');
+
 /** @type {Record<string, any>} */
 const _DEFAULT_PROVIDER_CONFIGURATION =
 {
@@ -153,9 +155,10 @@ class PictRecordSetDependentManager extends libPictProvider
 	 *
 	 * @param {Record<string, any>} pDependent - a normalized dependent.
 	 * @param {string|number} pParentID
+	 * @param {boolean} [pMustRead] - Reject when the list cannot be read, instead of giving an empty one.
 	 * @return {Promise<Array<Record<string, any>>>}
 	 */
-	listDependentRecords(pDependent, pParentID)
+	listDependentRecords(pDependent, pParentID, pMustRead)
 	{
 		if (!pDependent || pParentID === undefined || pParentID === null || pParentID === '')
 		{
@@ -163,10 +166,14 @@ class PictRecordSetDependentManager extends libPictProvider
 		}
 		const tmpEntityProvider = this._entityProvider(pDependent.URLPrefix);
 		const tmpFilter = `FBV~${pDependent.FKField}~EQ~${encodeURIComponent(pParentID)}`;
-		return new Promise((resolve) =>
+		return new Promise((resolve, reject) =>
 		{
 			tmpEntityProvider.getEntitySet(pDependent.Entity, tmpFilter, (pError, pRecords) =>
 			{
+				if (pMustRead && (pError || !Array.isArray(pRecords)))
+				{
+					return reject(pError || new Error(`the ${pDependent.Entity} records could not be read`));
+				}
 				if (pError)
 				{
 					this.pict.log.warn(`DependentManager: failed to list ${pDependent.Entity} for ${pDependent.FKField}=${pParentID}.`, pError);
@@ -186,9 +193,11 @@ class PictRecordSetDependentManager extends libPictProvider
 	 * @param {Record<string, any>} pDependent - a normalized dependent.
 	 * @param {string|number} pFromID
 	 * @param {string|number} pToID
+	 * @param {string} [pRecordSetName] - The record set the two ids are of. With RecordSetRejectRefusedWrites, on it or in the
+	 *   app, what the API refuses to list or to change counts as failed.
 	 * @return {Promise<{ repointed: number, failed: number }>}
 	 */
-	async repointDependent(pDependent, pFromID, pToID)
+	async repointDependent(pDependent, pFromID, pToID, pRecordSetName)
 	{
 		const tmpResult = { repointed: 0, failed: 0 };
 		if (!pDependent || pFromID === undefined || pFromID === null || pFromID === '' || pToID === undefined || pToID === null || pToID === '')
@@ -201,7 +210,17 @@ class PictRecordSetDependentManager extends libPictProvider
 			return tmpResult;
 		}
 		const tmpEntityProvider = this._entityProvider(pDependent.URLPrefix);
-		const tmpChildren = await this.listDependentRecords(pDependent, pFromID);
+		let tmpChildren;
+		try
+		{
+			tmpChildren = await this.listDependentRecords(pDependent, pFromID, isOptedIn(this.pict, 'RecordSetRejectRefusedWrites', pRecordSetName));
+		}
+		catch (pError)
+		{
+			tmpResult.failed++;
+			this.pict.log.error(`DependentManager: repointDependent failed for ${pDependent.Entity}.${pDependent.FKField} (${pFromID} -> ${pToID}): ${pError.message || pError}`);
+			return tmpResult;
+		}
 		for (let i = 0; i < tmpChildren.length; i++)
 		{
 			const tmpChild = tmpChildren[i];
@@ -221,7 +240,8 @@ class PictRecordSetDependentManager extends libPictProvider
 						{
 							return reject(new Error(`DependentManager: ${pDependent.Entity} update rejected (ErrorCode ${pBody.ErrorCode}).`));
 						}
-						return resolve(pBody);
+						const tmpRefusal = getWriteFailure(this.pict, pRecordSetName, () => pDependent.ChildIDField, null, null, pBody);
+						return tmpRefusal ? reject(tmpRefusal) : resolve(pBody);
 					});
 				});
 				tmpResult.repointed++;

@@ -126,7 +126,18 @@ class viewRecordSetCreate extends libPictRecordSetRecordView
 	async save()
 	{
 		await this.onBeforeSave();
-		const resultingRecord = await this.pict.providers[this.providerHash].createRecord(this.pict.AppData[`${ this.RecordSet }Details`]);
+		// By the time an answer comes, the user can be with another record set.
+		const tmpRecordSet = this.RecordSet;
+		let resultingRecord;
+		try
+		{
+			resultingRecord = await this.pict.providers[this.providerHash].createRecord(this.pict.AppData[`${ this.RecordSet }Details`]);
+		}
+		catch (pError)
+		{
+			this._toastWriteFailure(tmpRecordSet, 'Could not save the record', pError);
+			throw pError;
+		}
 
 		this.fable.providers.RecordSetRouter.pictRouter.navigate(`/PSRS/${ this.RecordSet }/View/${ resultingRecord[this.pict.providers[this.providerHash].getGUIDField()] }`);
 	}

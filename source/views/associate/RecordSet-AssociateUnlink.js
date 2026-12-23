@@ -518,7 +518,7 @@ class viewRecordSetAssociateUnlink extends libPictView
 			if (!tmpItem) { continue; }
 			try
 			{
-				await this.manager.removeJoin(this._associationHash, tmpItem.JoinRecord);
+				await this.manager.removeJoin(this._associationHash, tmpItem.JoinRecord, this._anchorSide.RecordSet);
 				tmpRemoved++;
 			}
 			catch (pError)

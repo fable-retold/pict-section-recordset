@@ -55,6 +55,8 @@ Specify column keys as strings:
 RecordSetListColumns: ['Name', 'Email', 'CreatedDate']
 ```
 
+A column with no template of its own writes what the record says into the cell as HTML. With [`RecordSetEscapeText`](https://github.com/fable-retold/pict-section-recordset#text-as-text), which is off by default, it is shown as text. An `ID...` column shows the name of the record it refers to, as a link when that entity has a record set too.
+
 ### Advanced Columns
 
 Use objects for custom display and formatting:
@@ -66,18 +68,20 @@ RecordSetListColumns: [
         DisplayName: 'Full Name',
         ManifestHash: 'Default',
         PictDashboard: {
-            ValueTemplate: '{~D:Record.Data.Name~}'
+            ValueTemplate: '{~D:Record.Payload.Name~}'
         }
     },
     {
         Key: 'Status',
         DisplayName: 'Account Status',
         PictDashboard: {
-            ValueTemplate: '<span class="status-{~D:Record.Data.Status~}">{~D:Record.Data.Status~}</span>'
+            ValueTemplate: '<span class="status-{~D:Record.Payload.Status~}">{~D:Record.Payload.Status~}</span>'
         }
     }
 ]
 ```
+
+The record is at `Record.Payload`, and `Record.Data` is the column. A `ValueTemplate` is written as HTML, and `{~D:~}` does not escape what it writes.
 
 ## Auto-Generated Columns
 
@@ -129,14 +133,14 @@ const listManifest = {
             Key: 'Name',
             DisplayName: 'Name',
             PictDashboard: {
-                ValueTemplate: '<a href="#/PSRS/User/View/{~D:Record.Data.GUIDUser~}">{~D:Record.Data.Name~}</a>'
+                ValueTemplate: '<a href="#/PSRS/User/View/{~D:Record.Payload.GUIDUser~}">{~D:Record.Payload.Name~}</a>'
             }
         },
         {
             Key: 'Email',
             DisplayName: 'Email',
             PictDashboard: {
-                ValueTemplate: '<a href="mailto:{~D:Record.Data.Email~}">{~D:Record.Data.Email~}</a>'
+                ValueTemplate: '<a href="mailto:{~D:Record.Payload.Email~}">{~D:Record.Payload.Email~}</a>'
             }
         }
     ]

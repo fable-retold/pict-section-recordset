@@ -59,9 +59,10 @@ declare class PictRecordSetDependentManager extends libPictProvider {
      *
      * @param {Record<string, any>} pDependent - a normalized dependent.
      * @param {string|number} pParentID
+     * @param {boolean} [pMustRead] - Reject when the list cannot be read, instead of giving an empty one.
      * @return {Promise<Array<Record<string, any>>>}
      */
-    listDependentRecords(pDependent: Record<string, any>, pParentID: string | number): Promise<Array<Record<string, any>>>;
+    listDependentRecords(pDependent: Record<string, any>, pParentID: string | number, pMustRead?: boolean): Promise<Array<Record<string, any>>>;
     /**
      * Repoint every child of `pFromID` (through the dependent's FK column) to `pToID` — the one-to-many
      * half of reassociation-on-delete. Each child gets a MINIMAL update (`{ childID, FKField: toID }`);
@@ -71,9 +72,11 @@ declare class PictRecordSetDependentManager extends libPictProvider {
      * @param {Record<string, any>} pDependent - a normalized dependent.
      * @param {string|number} pFromID
      * @param {string|number} pToID
+     * @param {string} [pRecordSetName] - The record set the two ids are of. With RecordSetRejectRefusedWrites, on it or in the
+     *   app, what the API refuses to list or to change counts as failed.
      * @return {Promise<{ repointed: number, failed: number }>}
      */
-    repointDependent(pDependent: Record<string, any>, pFromID: string | number, pToID: string | number): Promise<{
+    repointDependent(pDependent: Record<string, any>, pFromID: string | number, pToID: string | number, pRecordSetName?: string): Promise<{
         repointed: number;
         failed: number;
     }>;

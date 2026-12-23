@@ -19,45 +19,70 @@ class MyRecordProvider extends libRecordSetProviderBase
     }
 
     // Get a single record by ID
-    getRecord(pIDOrGuid, fCallback)
+    async getRecord(pIDOrGuid)
     {
         // Fetch record from your data source
-        const record = this.fetchFromDatabase(pIDOrGuid);
-        fCallback(null, record);
+        return this.fetchFromDatabase(pIDOrGuid);
+    }
+
+    // The record page and the edit form look a record up by its GUID
+    async getRecordByGUID(pGUID)
+    {
+        return this.fetchFromDatabase(pGUID);
+    }
+
+    // The columns, for the list, the record page and the forms
+    async getRecordSchema()
+    {
+        return {
+            title: 'User',
+            type: 'object',
+            required: [],
+            properties:
+            {
+                IDUser: { type: 'integer' },
+                GUIDUser: { type: 'string' },
+                Name: { type: 'string', title: 'Name' }
+            }
+        };
     }
 
     // Get multiple records with filtering
-    getRecords(pFilter, fCallback)
+    async getRecords(pFilter)
     {
         // Fetch records with filter applied
-        const records = this.queryDatabase(pFilter);
-        fCallback(null, { Records: records });
+        return { Records: await this.queryDatabase(pFilter) };
+    }
+
+    // How many records the filter finds in all, for the pager
+    async getRecordSetCount(pFilter)
+    {
+        return { Count: await this.countInDatabase(pFilter) };
     }
 
     // Create a new record
-    createRecord(pRecord, fCallback)
+    async createRecord(pRecord)
     {
-        const newRecord = this.insertIntoDatabase(pRecord);
-        fCallback(null, newRecord);
+        return this.insertIntoDatabase(pRecord);
     }
 
     // Update an existing record
-    updateRecord(pRecord, fCallback)
+    async updateRecord(pRecord)
     {
-        const updated = this.updateInDatabase(pRecord);
-        fCallback(null, updated);
+        return this.updateInDatabase(pRecord);
     }
 
     // Delete a record
-    deleteRecord(pIDOrGuid, fCallback)
+    async deleteRecord(pRecord)
     {
-        this.deleteFromDatabase(pIDOrGuid);
-        fCallback(null, true);
+        return this.deleteFromDatabase(pRecord);
     }
 }
 
 module.exports = MyRecordProvider;
 ```
+
+Every method returns a promise. When a write is not done, reject: the pages take anything else for done. With [`RecordSetRejectRefusedWrites`](https://github.com/fable-retold/pict-section-recordset#refused-writes) they also show the error's `message` to the user.
 
 ### RecordSetProviderMeadowEndpoints
 
@@ -73,6 +98,8 @@ const libMeadowProvider = require('pict-section-recordset').RecordSetProviderMea
 // - PUT /Entity - Update record
 // - DELETE /Entity/{id} - Delete record
 ```
+
+A create, update or delete that the API refuses resolves with the API's answer, so check it for an `Error`. With [`RecordSetRejectRefusedWrites`](https://github.com/fable-retold/pict-section-recordset#refused-writes) it rejects instead.
 
 ## Filter Object
 
@@ -105,7 +132,7 @@ const filter = {
     }
 };
 
-provider.getRecords(filter, (err, result) => {
+provider.getRecords(filter).then((result) => {
     console.log(result.Records);  // Array of records
     console.log(result.Facets);   // Facet counts
 });
@@ -128,16 +155,10 @@ const providerConfig = {
 
 ## Registering Providers
 
-Register your provider with the Pict instance:
+The pages of a record set ask the provider that is called `RSP-Provider-` and the record set's name. Give the record set `"RecordSetType": "Custom"`, and add your provider under that name, with the entity and the record set among its options:
 
 ```javascript
-// Add the provider type
-pict.addProviderSingleton('MyRecordProvider', providerConfig, MyRecordProvider);
-
-// Or instantiate directly
-const provider = pict.instantiateServiceProvider('RecordSetProviderBase', {
-    ProviderIdentifier: 'UserProvider'
-});
+pict.addProvider('RSP-Provider-User', Object.assign({ Entity: 'User', RecordSet: 'User' }, providerConfig), MyRecordProvider);
 ```
 
 ## Using with Meadow Endpoints

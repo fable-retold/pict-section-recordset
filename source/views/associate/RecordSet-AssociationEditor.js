@@ -1,5 +1,7 @@
 const libPictView = require('pict-view');
 
+const { recordText } = require('../../RecordSet-Options.js');
+
 /**
  * The Association Editor — a small, embeddable widget that manages one many-to-many association from
  * the perspective of a single anchor record (e.g. the Authors of THIS book). It renders:
@@ -267,6 +269,7 @@ class viewRecordSetAssociationEditor extends libPictView
 		{
 			tmpItems[i].ViewHash = this.Hash;
 			tmpItems[i].EditFields = this._buildEditFields(tmpEditableFields, tmpItems[i]);
+			(tmpItems[i].Chips || []).forEach((pChip) => { pChip.Text = recordText(this.pict, pChip.Text); });
 			tmpItems[i].CardRecordSet = tmpCardRecordSet;
 			tmpItems[i].StatusBadgeSlot = this._computeStatusBadge(tmpItems[i].JoinRecord);
 		}
@@ -441,7 +444,7 @@ class viewRecordSetAssociationEditor extends libPictView
 		{
 			try
 			{
-				await this.manager.removeJoin(this.options.AssociationHash, tmpItem.JoinRecord);
+				await this.manager.removeJoin(this.options.AssociationHash, tmpItem.JoinRecord, this.options.ThisRecordSet);
 			}
 			catch (pError)
 			{
@@ -526,7 +529,7 @@ class viewRecordSetAssociationEditor extends libPictView
 				IsSelect: (tmpType === 'select'),
 				IsText: (tmpType === 'text'),
 				CheckedAttr: ((tmpType === 'checkbox') && (tmpRaw === 1 || tmpRaw === true || tmpRaw === '1')) ? 'checked' : '',
-				Value: (tmpRaw === undefined || tmpRaw === null) ? '' : tmpRaw,
+				Value: (tmpRaw === undefined || tmpRaw === null) ? '' : recordText(this.pict, tmpRaw),
 				Options: (Array.isArray(pField.Options) ? pField.Options : []).map((pOption) =>
 				{
 					const tmpValue = (pOption && typeof pOption === 'object') ? pOption.Value : pOption;
@@ -553,7 +556,7 @@ class viewRecordSetAssociationEditor extends libPictView
 		const tmpValue = (pValue === true) ? 1 : ((pValue === false) ? 0 : pValue);
 		try
 		{
-			await this.manager.updateJoin(this.options.AssociationHash, tmpItem.JoinRecord, { [pField]: tmpValue });
+			await this.manager.updateJoin(this.options.AssociationHash, tmpItem.JoinRecord, { [pField]: tmpValue }, this.options.ThisRecordSet);
 			tmpItem.JoinRecord[pField] = tmpValue;
 		}
 		catch (pError)

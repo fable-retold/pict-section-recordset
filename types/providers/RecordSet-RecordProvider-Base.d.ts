@@ -92,7 +92,7 @@ declare class RecordSetProviderBase extends libPictProvider {
         Count: number;
     }>;
     /**
-     * Create a new record.
+     * Create a new record. To say that a write was not done, reject: the pages take anything else for done.
      *
      * @param {Record<string, any>} pRecord - The record to create.
      * @return {Promise<Record<string, any>>} - The created record.

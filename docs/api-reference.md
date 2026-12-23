@@ -38,23 +38,23 @@ Base class for record providers.
 
 ### Methods
 
-#### getRecord(pIDOrGuid, fCallback)
+Every method returns a promise.
 
-Retrieves a single record.
+#### getRecord(pIDOrGuid)
+
+Retrieves a single record. The promise resolves with the record.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `pIDOrGuid` | string/number | Record identifier |
-| `fCallback` | function | Callback `(error, record)` |
 
-#### getRecords(pFilter, fCallback)
+#### getRecords(pFilter)
 
-Retrieves multiple records with filtering.
+Retrieves multiple records with filtering. The promise resolves with the result object.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `pFilter` | object | Filter configuration |
-| `fCallback` | function | Callback `(error, result)` |
 
 **Filter Object:**
 
@@ -84,32 +84,29 @@ Retrieves multiple records with filtering.
 }
 ```
 
-#### createRecord(pRecord, fCallback)
+#### createRecord(pRecord)
 
-Creates a new record.
+Creates a new record. The promise resolves with the created record.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `pRecord` | object | Record data |
-| `fCallback` | function | Callback `(error, newRecord)` |
 
-#### updateRecord(pRecord, fCallback)
+#### updateRecord(pRecord)
 
-Updates an existing record.
+Updates an existing record. The promise resolves with the updated record.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `pRecord` | object | Record data with ID |
-| `fCallback` | function | Callback `(error, updatedRecord)` |
 
-#### deleteRecord(pIDOrGuid, fCallback)
+#### deleteRecord(pRecord)
 
 Deletes a record.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `pIDOrGuid` | string/number | Record identifier |
-| `fCallback` | function | Callback `(error, success)` |
+| `pRecord` | object | Record data with ID |
 
 ---
 
@@ -142,6 +139,15 @@ Provider for Meadow REST API endpoints. Extends RecordSetProviderBase.
 | Update | `PUT /{Entity}` |
 | Delete | `DELETE /{Entity}/{id}` |
 | Schema | `GET /{Entity}/Schema` |
+
+### Options
+
+Both are off by default. Set them in the pict settings or on a record set. The [README](https://github.com/fable-retold/pict-section-recordset#options) describes these and the module's other options.
+
+| Option | When it is on |
+|--------|---------------|
+| `RecordSetRejectRefusedWrites` | `createRecord()`, `updateRecord()` and `deleteRecord()` reject when the API refuses. The error's `message` is the API's reason and its `StatusCode` the HTTP status. When it is off they resolve with the API's answer. |
+| `RecordSetReadFreshRecord` | `getRecordByGUID()` always reads from the server. When it is off it can answer from the entity provider's cache. |
 
 ---
 

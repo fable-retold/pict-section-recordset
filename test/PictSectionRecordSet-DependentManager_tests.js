@@ -14,6 +14,18 @@ const libPict = require('pict');
 
 const libDependentManager = require('../source/providers/RecordSet-DependentManager.js');
 
+// Where RecordSetRejectRefusedWrites is set, and whether a refusal then counts as a failure.
+const REJECT_SETTINGS =
+[
+	{ Name: 'without RecordSetRejectRefusedWrites', Rejects: false },
+	{ Name: 'with RecordSetRejectRefusedWrites for the app', App: true, Rejects: true },
+	{ Name: 'with RecordSetRejectRefusedWrites for the record set', RecordSet: true, Rejects: true },
+	{ Name: 'with RecordSetRejectRefusedWrites for the app and not for the record set', App: true, RecordSet: false, Rejects: false },
+];
+
+// How meadow-endpoints refuses with `SendErrorStatusCodes: false`: the status is 200.
+const REFUSAL = { Error: 'You do not have rights to do that.', StatusCode: 403 };
+
 suite
 (
 	'PictSectionRecordSet DependentManager',
@@ -143,6 +155,25 @@ suite
 					const tmpResult = await _Manager.repointDependent(tmpDependent, 5, 9);
 					Expect(tmpResult).to.deep.equal({ repointed: 0, failed: 1 }, 'a non-2xx body is counted as a failure so the caller does not delete.');
 				});
+
+				for (const tmpCase of REJECT_SETTINGS)
+				{
+					test(`${ tmpCase.Name }, repointDependent counts a refused update, and a list it cannot read, as ${ tmpCase.Rejects ? 'failed' : 'done' }`, async () =>
+					{
+						_Pict.settings.RecordSetRejectRefusedWrites = tmpCase.App;
+						_Pict.PictSectionRecordSet = { recordSetProviderConfigurations: { Item: { RecordSetRejectRefusedWrites: tmpCase.RecordSet } } };
+						const tmpDependent = _Manager.addDependents('Item', [ { Entity: 'Sample', FKField: 'IDItem' } ])[0];
+						_Stub.ChildRows = [ { IDSample: 1, IDItem: 5 }, { IDSample: 2, IDItem: 5 } ];
+						_Stub.updateEntity = (pEntity, pRecord, fCallback) => fCallback(null, (pRecord.IDSample === 2) ? REFUSAL : pRecord);
+						Expect(await _Manager.repointDependent(tmpDependent, 5, 9, 'Item')).to.deep.equal(tmpCase.Rejects ? { repointed: 1, failed: 1 } : { repointed: 2, failed: 0 });
+
+						const tmpUnread = tmpCase.Rejects ? { repointed: 0, failed: 1 } : { repointed: 0, failed: 0 };
+						_Stub.getEntitySet = (pEntity, pFilter, fCallback) => fCallback(new Error('The server is gone.'));
+						Expect(await _Manager.repointDependent(tmpDependent, 5, 9, 'Item')).to.deep.equal(tmpUnread);
+						_Stub.getEntitySet = (pEntity, pFilter, fCallback) => fCallback(null, REFUSAL);
+						Expect(await _Manager.repointDependent(tmpDependent, 5, 9, 'Item')).to.deep.equal(tmpUnread);
+					});
+				}
 			});
 	}
 );

@@ -34,6 +34,23 @@ declare class viewPictSectionRecordSetViewBase extends libPictView {
     };
     addRoutes(pPictRouter: any): boolean;
     /**
+     * Say in an error toast that a write was not done, and why. Only for a record set with RecordSetRejectRefusedWrites.
+     *
+     * @param {string} pRecordSet - The record set the write was for.
+     * @param {string} pWhat - What was not done, e.g. 'Could not save the record'.
+     * @param {any} pError - What the provider rejected with; its message is the reason.
+     * @return {boolean} False when the record set does not have the option.
+     */
+    _toastWriteFailure(pRecordSet: string, pWhat: string, pError: any): boolean;
+    /**
+     * Say in the log and, with the modal view, in a toast what did not work and why.
+     *
+     * @param {string} pRecordSet - The record set.
+     * @param {string} pWhat - What did not work, e.g. 'Could not save the record'.
+     * @param {any} pError - Its message is the reason.
+     */
+    _toastFailure(pRecordSet: string, pWhat: string, pError: any): void;
+    /**
      * Custom-view override hook. A record set can replace the built-in List / View / Edit / Create
      * screen with an entirely custom pict view by setting `RecordSetConfiguration.RecordSetCustomViews`,
      * e.g. `{ View: 'MyViewHash', Edit: 'MyViewHash', Create: 'MyViewHash', List: 'MyViewHash' }`.

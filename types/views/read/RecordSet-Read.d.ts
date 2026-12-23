@@ -27,6 +27,7 @@ declare class viewRecordSetRead extends libPictRecordSetRecordView {
         }[];
     };
     GUID: any;
+    _openings: number;
     initializeDragListener(): void;
     onAfterRender(pRenderable: any): boolean;
     handleRecordSetReadRoute(pRoutePayload: any): true | Promise<boolean>;
@@ -122,6 +123,28 @@ declare class viewRecordSetRead extends libPictRecordSetRecordView {
     onBeforeSave(): Promise<void>;
     onBeforeView(): Promise<void>;
     onBeforeTabChange(): Promise<void>;
+    /**
+     * The Basic and Tab pages have the page's data in a comment, for whoever looks into the page. A record's text can end the
+     * comment, and what comes after it is then on the page: with RecordSetEscapeText, the pages go without.
+     */
+    _dropDataComment(): void;
+    /**
+     * The address the user is at, as the router has it: a match with the address's `data`.
+     *
+     * @return {any}
+     */
+    _currentAddress(): any;
+    /**
+     * Whether the user has gone on while a record was being read: opened this page again, or left the address it was opened at
+     * for one that is not this record's. An app can open the page at an address of its own.
+     *
+     * @param {number} pOpening - Which opening of the page is asking.
+     * @param {any} pOpenedAt - The address it was opened at, from _currentAddress().
+     * @param {string} pRecordSet
+     * @param {string} pRecordGUID
+     * @return {boolean}
+     */
+    _hasMovedOn(pOpening: number, pOpenedAt: any, pRecordSet: string, pRecordGUID: string): boolean;
     renderRead(pRecordConfiguration: any, pProviderHash: any, pRecordGUID: any): Promise<boolean>;
     /**
      * Switch tabs via a STABLE ROUTE (`#/PSRS/<RecordSet>/View/<GUIDRecord>/<tab>`) so the active tab lives in the

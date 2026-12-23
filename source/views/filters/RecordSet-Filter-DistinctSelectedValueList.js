@@ -1,5 +1,7 @@
 const ViewRecordSetSUBSETFilterBase = require('./RecordSet-Filter-Base');
 
+const { recordText } = require('../../RecordSet-Options.js');
+
 /**
  * DistinctSelectedValueList — a dropdown/checkbox filter whose options ARE the distinct
  * values of a column on the CORE entity (no join), fetched from Meadow's
@@ -195,12 +197,16 @@ class ViewRecordSetSUBSETFilterDistinctSelectedValueList extends ViewRecordSetSU
 	_composeOptionList(pClause, pProvider)
 	{
 		const tmpSelected = Array.isArray(pClause.Values) ? pClause.Values : [];
-		return this._optionValues(pClause, pProvider).map((pValue, pIndex) => (
+		return this._optionValues(pClause, pProvider).map((pValue, pIndex) =>
 		{
-			Text: ViewRecordSetSUBSETFilterDistinctSelectedValueList.optionText(pClause, pValue),
-			OptionIndex: pIndex,
-			CheckedAttribute: tmpSelected.some((pSelectedValue) => pSelectedValue === pValue) ? 'checked' : '',
-		}));
+			const tmpText = ViewRecordSetSUBSETFilterDistinctSelectedValueList.optionText(pClause, pValue);
+			return {
+				// What the records say in that column, unless the app gave the value a label of its own.
+				Text: (tmpText === String(pValue)) ? recordText(this.pict, tmpText) : tmpText,
+				OptionIndex: pIndex,
+				CheckedAttribute: tmpSelected.some((pSelectedValue) => pSelectedValue === pValue) ? 'checked' : '',
+			};
+		});
 	}
 
 	/**

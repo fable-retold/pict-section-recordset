@@ -11,6 +11,18 @@ const viewPaginationBottom = require('./RecordSet-List-PaginationBottom.js');
 const viewColumnChooser = require('./RecordSet-List-ColumnChooser.js');
 const libSort = require('./RecordSet-List-Sort.js');
 
+const { isOptedIn } = require('../../RecordSet-Options.js');
+
+/**
+ * A slot a column's header is drawn from: it holds the header's cell, or nothing. The cell has the slot, so JSON.stringify could
+ * write neither of them, nor the configuration the cell comes from: the record page then stayed blank, and the log call at the
+ * end of a render threw. Written as JSON, a slot is empty.
+ *
+ * @param {Array<any>} pSlot
+ * @return {Array<any>}
+ */
+const headerSlot = (pSlot) => Object.defineProperty(pSlot, 'toJSON', { value: () => [], writable: true, configurable: true });
+
 /** @type {Record<string, any>} */
 const _DEFAULT_CONFIGURATION__List = (
 	{
@@ -192,7 +204,11 @@ class viewRecordSetList extends libPictRecordSetRecordView
 		pPictRouter.router.on('/PSRS/:RecordSet/List/:Offset/:PageSize', this.handleRecordSetListRoute.bind(this));
 		pPictRouter.router.on('/PSRS/:RecordSet/List/:Offset', this.handleRecordSetListRoute.bind(this));
 		pPictRouter.router.on('/PSRS/:RecordSet/List', this.handleRecordSetListRoute.bind(this));
-		pPictRouter.router.resolve();
+		// With this option the app opens its address itself, once it is ready to (after a sign-in, say).
+		if (!isOptedIn(this.pict, 'RecordSetSkipRouteResolveOnAdd'))
+		{
+			pPictRouter.router.resolve();
+		}
 		return true;
 	}
 
@@ -261,10 +277,8 @@ class viewRecordSetList extends libPictRecordSetRecordView
 			const tmpActive = !!(tmpSortable && tmpCurrentSort && tmpCurrentSort.Field === tmpCell.Key);
 			tmpCell.SortAscending = tmpActive && (tmpCurrentSort.Direction === 'ASC');
 			tmpCell.SortDescending = tmpActive && (tmpCurrentSort.Direction === 'DESC');
-			// The two header slots hold the cell itself (the header template renders it as its Record), so they are
-			// not enumerable: JSON.stringify skips them, and the cell and the list data holding it still serialize.
-			Object.defineProperty(tmpCell, 'SortableSlot', { value: (tmpSortable ? [ tmpCell ] : []), enumerable: false, writable: true, configurable: true });
-			Object.defineProperty(tmpCell, 'PlainSlot', { value: (tmpSortable ? [] : [ tmpCell ]), enumerable: false, writable: true, configurable: true });
+			tmpCell.SortableSlot = headerSlot(tmpSortable ? [ tmpCell ] : []);
+			tmpCell.PlainSlot = headerSlot(tmpSortable ? [] : [ tmpCell ]);
 			tmpCell.AscendingSlot = tmpCell.SortAscending ? [ 1 ] : [];
 			tmpCell.DescendingSlot = tmpCell.SortDescending ? [ 1 ] : [];
 		}
@@ -484,7 +498,8 @@ class viewRecordSetList extends libPictRecordSetRecordView
 	 * Compose the column-chooser candidate pool and reduce TableCells to the visible subset.
 	 *
 	 * No-op unless the recordset opts in with RecordSetListColumnChooser: true — the flag off
-	 * leaves TableCells exactly as the existing paths computed it.
+	 * leaves TableCells exactly as the existing paths computed it (including the manifest's
+	 * shared array reference).
 	 *
 	 * Candidates are two tiers, in order:
 	 *  - Curated: the host-declared columns (manifest Descriptors or RecordSetListColumns),
@@ -819,25 +834,22 @@ class viewRecordSetList extends libPictRecordSetRecordView
 				{
 					if (typeof key === 'object')
 					{
-						// Fill in a copy: the column object belongs to the record set configuration, and the
-						// cell also collects per-paint state (_stampSortState's slots reference the cell itself).
-						const tmpTableCell = Object.assign({}, key);
-						if (!tmpTableCell.DisplayName)
+						if (!key.DisplayName)
 						{
-							tmpTableCell.DisplayName = tmpTableCell.Key; //FIXME: use schema?
+							key.DisplayName = key.Key; //FIXME: use schema?
 						}
-						if (!tmpTableCell.ManifestHash)
+						if (!key.ManifestHash)
 						{
-							tmpTableCell.ManifestHash = 'Default';
+							key.ManifestHash = 'Default';
 						}
-						if (!tmpTableCell.PictDashboard)
+						if (!key.PictDashboard)
 						{
-							tmpTableCell.PictDashboard =
+							key.PictDashboard =
 							{
 								ValueTemplate: '{~ProcessCell:Record.Data.Key~}',
 							};
 						}
-						return tmpTableCell;
+						return key;
 					}
 					return {
 						Key: key,
@@ -1077,9 +1089,7 @@ class viewRecordSetList extends libPictRecordSetRecordView
 			tmpRecordListData.PageLinkBookmarks.ShowPreviousLink = false;
 			tmpRecordListData.PageLinkBookmarks.ShowNextLink = false;
 		}
-		// Per-paint copies: the manifest's cells belong to the app's settings.Manifests, and every paint stamps
-		// its sort state onto the cells it renders.
-		tmpRecordListData.TableCells = Array.isArray(pManifest?.TableCells) ? pManifest.TableCells.map((pCell) => Object.assign({}, pCell)) : pManifest?.TableCells;
+		tmpRecordListData.TableCells = pManifest?.TableCells;
 
 		if (!tmpRecordListData.TableCells)
 		{
@@ -1089,22 +1099,19 @@ class viewRecordSetList extends libPictRecordSetRecordView
 					{
 						if (typeof key === 'object')
 						{
-							// Fill in a copy, as renderList does: the column object belongs to the configuration.
-							const tmpTableCell = Object.assign({}, key);
-							if (!tmpTableCell.DisplayName)
+							if (!key.DisplayName)
 							{
-								tmpTableCell.DisplayName = tmpTableCell.Key; //FIXME: use schema?
+								key.DisplayName = key.Key; //FIXME: use schema?
 							}
-							if (!tmpTableCell.ManifestHash)
+							if (!key.ManifestHash)
 							{
-								tmpTableCell.ManifestHash = 'Default';
+								key.ManifestHash = 'Default';
 							}
-							if (tmpTableCell.PictDashboard && !tmpTableCell.PictDashboard.ValueTemplate)
+							if (key.PictDashboard && !key.PictDashboard.ValueTemplate)
 							{
-								// The copy is shallow, so the cell gets its own PictDashboard before the default goes in.
-								tmpTableCell.PictDashboard = Object.assign({}, tmpTableCell.PictDashboard, { ValueTemplate: '{~ProcessCell:Record.Data.Key~}' });
+								key.PictDashboard.ValueTemplate = '{~ProcessCell:Record.Data.Key~}';
 							}
-							return tmpTableCell;
+							return key;
 						}
 						return {
 							Key: key,

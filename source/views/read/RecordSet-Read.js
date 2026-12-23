@@ -1,6 +1,8 @@
 const libPictRecordSetRecordView = require('../RecordSet-RecordBaseView.js');
 const libViewAssociationEditor = require('../associate/RecordSet-AssociationEditor.js');
 
+const { isOptedIn, recordText } = require('../../RecordSet-Options.js');
+
 // Identity + audit field names stamped on (virtually) every Meadow entity. These are
 // surfaced through the record audit header (the first-class activity line + the Details
 // modal), not inline in the record body. The entity's own ID/GUID field names are added
@@ -165,6 +167,9 @@ const _DEFAULT_CONFIGURATION__Read = (
 					Template: /*html*/`
 						<!-- DefaultPackage pict view template: [PRSP-Read-Basic-Template] -->
 						{~T:PRSP-Read-Header-Template~}
+						<!--
+						{~DJ:Record~}
+						-->
 						<div>
 							{~T:PRSP-Read-RecordRead-Template~}
 						</div>
@@ -213,6 +218,9 @@ const _DEFAULT_CONFIGURATION__Read = (
 					Template: /*html*/`
 						<!-- DefaultPackage pict view template: [PRSP-Read-Tab-Template] -->
 						{~T:PRSP-Read-Header-Template~}
+						<!--
+						{~DJ:Record~}
+						-->
 						<style>
 							/* Tab layout owns only its nav container; the pill styling for .psrs-tab /
 							   .psrs-tab-body is shared from the view's persistent CSS block. */
@@ -326,11 +334,30 @@ const _DEFAULT_CONFIGURATION__Read = (
 		Manifests: {}
 	});
 
+/**
+ * What the templates above write of a record, and what they have in its place for an app with RecordSetEscapeText. The copy
+ * buttons then take the value from where the template had it, because no escaping makes it safe inside a script.
+ */
+const _RECORD_TEXT =
+[
+	[ '<code>{~D:AppData.PRSP_RecordAudit.IDValue~}</code>', '<code>{~RecordText:D:AppData.PRSP_RecordAudit.IDValue~}</code>' ],
+	[ '<code>{~D:AppData.PRSP_RecordAudit.GUIDValue~}</code>', '<code>{~RecordText:D:AppData.PRSP_RecordAudit.GUIDValue~}</code>' ],
+	[ `copyValue('{~D:AppData.PRSP_RecordAudit.IDValue~}')`, 'copyValue(_Pict.AppData.PRSP_RecordAudit.IDValue)' ],
+	[ `copyValue('{~D:AppData.PRSP_RecordAudit.GUIDValue~}')`, 'copyValue(_Pict.AppData.PRSP_RecordAudit.GUIDValue)' ],
+	[ '{~D:Record.NameFirst~} {~D:Record.NameLast~}', '{~RecordText:D:Record.NameFirst~} {~RecordText:D:Record.NameLast~}' ],
+	[ '{~DVBK:Record.Payload.Data:Record.Payload.Payload.GUIDAddress~}', '{~RecordText:DVBK:Record.Payload.Data:Record.Payload.Payload.GUIDAddress~}' ],
+];
+
 class viewRecordSetRead extends libPictRecordSetRecordView
 {
 	constructor(pFable, pOptions, pServiceHash)
 	{
 		let tmpOptions = Object.assign({}, _DEFAULT_CONFIGURATION__Read, pOptions);
+		if (isOptedIn(pFable, 'RecordSetEscapeText'))
+		{
+			tmpOptions.Templates = tmpOptions.Templates.map((pTemplate) => Object.assign({}, pTemplate,
+				{ Template: _RECORD_TEXT.reduce((pText, [ pPiece, pInstead ]) => pText.replace(pPiece, pInstead), pTemplate.Template) }));
+		}
 		super(pFable, tmpOptions, pServiceHash);
 
 		this.layoutType = 'Basic';
@@ -343,6 +370,8 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 		this.manifest = null;
 		this.defaultManifest = null;
 		this.GUID = null;
+		// How often the page has been opened, so that a slow answer can tell whether its page is still the one.
+		this._openings = 0;
 	}
 
 	initializeDragListener()
@@ -528,7 +557,17 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 	async save()
 	{
 		await this.onBeforeSave();
-		await this.pict.providers[this.providerHash].updateRecord(this.pict.AppData[`${ this.RecordSet }Details`]);
+		// By the time an answer comes, the user can be with another record set.
+		const tmpRecordSet = this.RecordSet;
+		try
+		{
+			await this.pict.providers[this.providerHash].updateRecord(this.pict.AppData[`${ this.RecordSet }Details`]);
+		}
+		catch (pError)
+		{
+			this._toastWriteFailure(tmpRecordSet, 'Could not save the record', pError);
+			throw pError;
+		}
 		await this.onBeforeView();
 		this.fable.providers.RecordSetRouter.pictRouter.navigate(`/PSRS/${ this.RecordSet }/View/${ this.GUID }`);
 	}
@@ -603,12 +642,17 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 	async _performDelete(pRecord, pProvider)
 	{
 		const tmpModal = this.pict.views['Pict-Section-Modal'];
+		const tmpRecordSet = this.RecordSet;
 		try
 		{
 			await pProvider.deleteRecord(pRecord);
 		}
 		catch (pError)
 		{
+			if (this._toastWriteFailure(tmpRecordSet, 'Could not delete the record', pError))
+			{
+				return;
+			}
 			this.pict.log.error(`RecordSetRead: delete failed for ${ this.RecordSet }.`, pError);
 			if (tmpModal && typeof tmpModal.toast === 'function') { tmpModal.toast('Could not delete the record.', { type: 'error' }); }
 			return;
@@ -700,16 +744,6 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 			}
 		}
 		return '';
-	}
-
-	/**
-	 * Escape a value for an HTML text or attribute position ({~D:~} writes values as-is).
-	 * @param {any} pValue
-	 * @return {string}
-	 */
-	_escapeHTML(pValue)
-	{
-		return String((pValue == null) ? '' : pValue).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 	}
 
 	/**
@@ -890,8 +924,53 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 		// Hook that is called when transitioning between tabs.
 	}
 
+	/**
+	 * The Basic and Tab pages have the page's data in a comment, for whoever looks into the page. A record's text can end the
+	 * comment, and what comes after it is then on the page: with RecordSetEscapeText, the pages go without.
+	 */
+	_dropDataComment()
+	{
+		for (const tmpHash of [ 'PRSP-Read-Basic-Template', 'PRSP-Read-Tab-Template' ])
+		{
+			const tmpTemplate = this.pict.TemplateProvider.getTemplate(tmpHash);
+			this.pict.TemplateProvider.addTemplate(tmpHash, String(tmpTemplate).replace(/<!--\s*\{~DJ:Record~\}\s*-->/, ''));
+		}
+	}
+
+	/**
+	 * The address the user is at, as the router has it: a match with the address's `data`.
+	 *
+	 * @return {any}
+	 */
+	_currentAddress()
+	{
+		return this.fable.providers.RecordSetRouter?.pictRouter?.lastMatch?.() || null;
+	}
+
+	/**
+	 * Whether the user has gone on while a record was being read: opened this page again, or left the address it was opened at
+	 * for one that is not this record's. An app can open the page at an address of its own.
+	 *
+	 * @param {number} pOpening - Which opening of the page is asking.
+	 * @param {any} pOpenedAt - The address it was opened at, from _currentAddress().
+	 * @param {string} pRecordSet
+	 * @param {string} pRecordGUID
+	 * @return {boolean}
+	 */
+	_hasMovedOn(pOpening, pOpenedAt, pRecordSet, pRecordGUID)
+	{
+		if (this._openings !== pOpening)
+		{
+			return true;
+		}
+		const tmpAddress = this._currentAddress();
+		return (tmpAddress !== pOpenedAt) && ((tmpAddress?.data?.RecordSet !== pRecordSet) || (tmpAddress?.data?.GUIDRecord !== pRecordGUID));
+	}
+
 	async renderRead(pRecordConfiguration, pProviderHash, pRecordGUID)
 	{
+		const tmpOpening = this._openings = this._openings + 1;
+
 		// Get the records
 		if (!(pProviderHash in this.pict.providers))
 		{
@@ -928,16 +1007,61 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 		// TODO: This should be coming from the schema but that can come after we discuss how we deal with default routing
 		tmpRecordReadData.GUIDAddress = this.pict.providers[pProviderHash].getGUIDField();
 
-		// Bind a copy: the provider can hand back its cached record object, and the edit form writes into the record
-		// it is bound to, so a refused Save followed by Cancel would otherwise show the refused values.
-		const tmpFetchedRecord = await this.pict.providers[pProviderHash].getRecordByGUID(pRecordGUID, this.viewingDeletedRecord === true);
-		tmpRecordReadData.Record = (tmpFetchedRecord && (typeof tmpFetchedRecord === 'object')) ? JSON.parse(JSON.stringify(tmpFetchedRecord)) : tmpFetchedRecord;
+		const tmpReadsFresh = isOptedIn(this.pict, 'RecordSetReadFreshRecord', pRecordConfiguration);
+		let tmpOpenedAt = null;
+		if (tmpReadsFresh)
+		{
+			// The router notes an address once its handler, which is still running here, has returned.
+			await null;
+			tmpOpenedAt = this._currentAddress();
+		}
+		try
+		{
+			tmpRecordReadData.Record = await this.pict.providers[pProviderHash].getRecordByGUID(pRecordGUID, this.viewingDeletedRecord === true);
+		}
+		catch (pError)
+		{
+			if (tmpReadsFresh && !this._hasMovedOn(tmpOpening, tmpOpenedAt, pRecordConfiguration.RecordSet, pRecordGUID))
+			{
+				this._toastFailure(pRecordConfiguration.RecordSet, 'Could not read the record', pError);
+			}
+			throw pError;
+		}
+		if (tmpRecordReadData.Record && tmpReadsFresh)
+		{
+			// The edit form writes into the record it is given. The one the provider hands out is in the entity provider's
+			// cache as well, where other pages would find what was typed and never saved.
+			tmpRecordReadData.Record = JSON.parse(JSON.stringify(tmpRecordReadData.Record));
+		}
 		tmpRecordReadData.RecordSchema = await this.pict.providers[pProviderHash].getRecordSchema();
+		if (tmpReadsFresh && this._hasMovedOn(tmpOpening, tmpOpenedAt, pRecordConfiguration.RecordSet, pRecordGUID))
+		{
+			// The answer took a while, as it can when every opening asks for one, and the page belongs to something else now.
+			return false;
+		}
 		tmpRecordReadData.ViewingDeletedRecord = (this.viewingDeletedRecord === true);
 		this.pict.AppData[`${ tmpRecordReadData.RecordSet }Details`] = tmpRecordReadData.Record;
 
 		// Build the audit header state (first-class activity line + the Details modal) for this record.
 		this._prepareRecordAuditState(tmpRecordReadData.Record);
+
+		if (isOptedIn(this.pict, 'RecordSetEscapeText'))
+		{
+			this._dropDataComment();
+		}
+
+		// The buttons this record set leaves off the page. They are hidden rather than taken out of the bar, which an app may have
+		// a template of its own for.
+		const tmpHiddenButtons = [];
+		if (isOptedIn(this.pict, 'RecordSetReadSuppressEditButton', pRecordConfiguration))
+		{
+			tmpHiddenButtons.push('#PRSP-Read-EditButton');
+		}
+		if (isOptedIn(this.pict, 'RecordSetReadSuppressDeleteButton', pRecordConfiguration))
+		{
+			tmpHiddenButtons.push('#PRSP-Read-DeleteButton');
+		}
+		const tmpHiddenButtonStyle = (tmpHiddenButtons.length > 0) ? `<style>${ tmpHiddenButtons.join(', ') } { display: none !important; }</style>` : '';
 
 		if (pRecordConfiguration.RecordSetReadManifestOnly)
 		{
@@ -946,7 +1070,7 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 				<div class="prsp-record-read">
 				{~T:PRSP-Read-RecordAuditHeader-Template~}
 				<div>${ this._generateManifestTemplate(pRecordConfiguration, 'RecordRead', null, true) }</div>
-				{~T:PRSP-Read-RecordButtonBar-Template~}
+				{~T:PRSP-Read-RecordButtonBar-Template~}${ tmpHiddenButtonStyle }
 				<div class="prsp-record-related" id="PRSP-Read-Related"></div>
 				</div>
 				<!-- Manifest dynamic pict end template: [PRSP-Read-RecordRead-Template] -->
@@ -961,7 +1085,7 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 				<div class="prsp-record-read">
 				{~T:PRSP-Read-RecordAuditHeader-Template~}
 				<div>${ this._generateManifestTemplate(pRecordConfiguration, 'RecordRead', null, true, this.action, this.defaultManifest) }</div>
-				{~T:PRSP-Read-RecordButtonBar-Template~}
+				{~T:PRSP-Read-RecordButtonBar-Template~}${ tmpHiddenButtonStyle }
 				<div class="prsp-record-related" id="PRSP-Read-Related"></div>
 				</div>
 				<!-- Manifest dynamic pict end template: [PRSP-Read-RecordRead-Template] -->
@@ -984,20 +1108,13 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 				<!-- DefaultPackage end view template:  [PRSP-Read-RecordTabNav-Template] -->
 			`);
 		}
-		else
-		{
-			// Basic has no tabs. Without this, a Basic page after a tabbed one would re-run that page's tab renders.
-			this.tabs = [];
-		}
 
 		// Readable record header: the record's own name (heuristic — Name / Title / DisplayName / …),
 		// with the entity type (camelCase split) as an eyebrow. Falls back to the GUID field + value
 		// when the record has no obvious display field. Computed before onBeforeRenderRead so apps can
-		// still override DisplayTitle / TitleEyebrow there. The header writes DisplayTitle with {~D:~},
-		// which does not escape, and it carries record data (or the route's GUID), so it is escaped here;
-		// an override set in onBeforeRenderRead is written as given.
+		// still override DisplayTitle / TitleEyebrow there; the header writes an override as it is given.
 		const tmpReadableName = this._computeDisplayName(tmpRecordReadData.Record);
-		tmpRecordReadData.DisplayTitle = this._escapeHTML(tmpReadableName || `${ tmpRecordReadData.GUIDAddress } [${ pRecordConfiguration.GUIDRecord }]`);
+		tmpRecordReadData.DisplayTitle = recordText(this.pict, tmpReadableName || `${ tmpRecordReadData.GUIDAddress } [${ pRecordConfiguration.GUIDRecord }]`);
 		tmpRecordReadData.TitleEyebrow = String(pRecordConfiguration.RecordSet || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
 
 		tmpRecordReadData = this.onBeforeRenderRead(tmpRecordReadData);
@@ -1533,15 +1650,7 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 				tmpView.options.DefaultDestinationAddress = `#PSRS-Tab-${ t.Hash }`;
 				t.render = () =>
 				{
-					// With no callback pict-view warns on every render (and drops any render error).
-					this.pict.views[`${ t.View }`].renderAsync(
-						(pError) =>
-						{
-							if (pError)
-							{
-								this.pict.log.error(`RecordSetRead: view tab "${ t.Title }" failed to render: ${ pError.message || pError }`);
-							}
-						});
+					this.pict.views[`${ t.View }`].renderAsync();
 				};
 				validTabs.push(t);
 			}

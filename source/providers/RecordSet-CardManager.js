@@ -1,5 +1,7 @@
 const libPictProvider = require('pict-provider');
 
+const { isOptedIn, recordText } = require('../RecordSet-Options.js');
+
 const _DEFAULT_CONFIGURATION =
 {
 	ProviderIdentifier: 'RecordSetCardManager',
@@ -213,7 +215,10 @@ class RecordSetCardManager extends libPictProvider
 			return tmpLabel;
 		}
 		const tmpIcon = (typeof this.pict.icon === 'function') ? this.pict.icon('Info', { ariaLabel: 'Preview' }) : '';
-		const tmpSafeID = String(pID).replace(/'/g, '');
+		// The ID goes into a string in the script of an attribute.
+		const tmpSafeID = isOptedIn(this.pict, 'RecordSetEscapeText')
+			? recordText(this.pict, String(pID).replace(/['\\]/g, ''))
+			: String(pID).replace(/'/g, '');
 		return `<span class="psrs-card-trigger" onclick="event.stopPropagation();_Pict.providers.RecordSetCardManager.openCard('${pRecordSetName}','${tmpSafeID}',this)">`
 			+ `<span class="psrs-card-trigger-label">${tmpLabel}</span><span class="psrs-card-trigger-icon">${tmpIcon}</span></span>`;
 	}

@@ -1,5 +1,7 @@
 const libPictTemplate = require('pict-template');
 
+const { recordText } = require('../RecordSet-Options.js');
+
 /**
  * The `{~RecordCard:RecordSet^IDAddress^Label~}` template tag — drops an inline preview-card trigger
  * (a label + a small icon) anywhere a record is referenced (lists, record views, dashboards). Clicking
@@ -57,10 +59,14 @@ class PictTemplateProviderRecordCard extends libPictTemplate
 		if (tmpLabel && /^(Record|AppData)[.[]/.test(tmpLabel))
 		{
 			tmpLabel = this.resolveStateFromAddress(tmpLabel, pRecord, pContextArray, null, pScope, pState);
+			if (tmpLabel)
+			{
+				tmpLabel = recordText(this.pict, tmpLabel);
+			}
 		}
 		if (tmpLabel == null || tmpLabel === '')
 		{
-			tmpLabel = (tmpID == null) ? '' : String(tmpID);
+			tmpLabel = (tmpID == null) ? '' : recordText(this.pict, String(tmpID));
 		}
 
 		const tmpManager = this.pict.providers.RecordSetCardManager;

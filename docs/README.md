@@ -13,6 +13,7 @@ Pict-Section-RecordSet provides automatic CRUD (Create, Read, Update, Delete) vi
 - **Faceted Search** - Search with facets for filtering by field values and ranges
 - **Custom Providers** - Extensible provider system for any data source
 - **Router Integration** - Built-in routing for navigation between views
+- **[Options](https://github.com/fable-retold/pict-section-recordset#options)** - Settings that change how pages treat refused writes, cached records, markup in records and more, all off by default
 
 ## Quick Start
 

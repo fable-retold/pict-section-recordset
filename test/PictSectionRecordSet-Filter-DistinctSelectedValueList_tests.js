@@ -491,6 +491,32 @@ suite
 
 				test
 				(
+					'with RecordSetEscapeText, a value reads as text, and a label of the app\'s own is written as it is',
+					() =>
+					{
+						const tmpRecord =
+						{
+							Hash: 'ClauseText',
+							ClauseAddress: '_ActiveFilterState[`Bookstore`].FilterClauses[0]',
+							RecordSet: 'Bookstore',
+							Type: 'DistinctSelectedValueList',
+							FilterByColumn: 'Tier',
+							Label: 'Tier',
+							Options: [ '<b>1</b>', '2' ],
+							OptionLabels: { '2': '<i>Two</i>' },
+							Values: [ '<b>1</b>' ],
+						};
+						const fTexts = () => { _View.prepareRecord(tmpRecord); return tmpRecord.DistinctOptions.map((pOption) => pOption.Text); };
+						Expect(fTexts()).to.deep.equal([ '<b>1</b>', '<i>Two</i>' ]);
+						_Pict.settings.RecordSetEscapeText = true;
+						Expect(fTexts()).to.deep.equal([ '&lt;b&gt;1&lt;/b&gt;', '<i>Two</i>' ]);
+						Expect(tmpRecord.DistinctOptions[0].CheckedAttribute).to.equal('checked', 'The value itself stays as it is.');
+						Expect(tmpRecord.Values).to.deep.equal([ '<b>1</b>' ]);
+					}
+				);
+
+				test
+				(
 					'prepareRecord reads the provider distinct cache and unions out-of-list selected values',
 					() =>
 					{

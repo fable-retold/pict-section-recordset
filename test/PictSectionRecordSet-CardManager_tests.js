@@ -80,6 +80,29 @@ suite
 			Expect(tmpTrigger).to.contain("openCard('Author','7'", 'the trigger calls openCard with the recordset + id');
 		});
 
+		test('with RecordSetEscapeText, whatever an ID holds, the trigger opens a card with one ID and does nothing else', () =>
+		{
+			_Manager.pict.settings.RecordSetEscapeText = true;
+			_Manager.registerCard('Author', _AuthorCard);
+			// Each of these would end the string, the script or the attribute the ID is written into.
+			const IDS = [ `7',alert(1),'`, `7&#39;,alert(1),&#39;`, `7\\`, `7" onmouseover="alert(1)`, '7"><img src=x onerror=alert(1)>' ];
+			for (const tmpID of IDS)
+			{
+				document.body.innerHTML = _Manager.triggerHTML('Author', tmpID, 'Ursula');
+				const tmpTrigger = document.querySelector('.psrs-card-trigger');
+				Expect(tmpTrigger.getAttributeNames()).to.deep.equal([ 'class', 'onclick' ], tmpID);
+				Expect(tmpTrigger.textContent).to.equal('Ursula', tmpID);
+
+				const tmpOpened = [];
+				const tmpAlerts = [];
+				const tmpPict = { providers: { RecordSetCardManager: { openCard: (...pArguments) => tmpOpened.push(pArguments) } } };
+				new Function('event', '_Pict', 'alert', tmpTrigger.getAttribute('onclick'))
+					.call(tmpTrigger, { stopPropagation: () => {} }, tmpPict, (pText) => tmpAlerts.push(pText));
+				Expect(tmpAlerts).to.deep.equal([], tmpID);
+				Expect(tmpOpened).to.deep.equal([ [ 'Author', tmpID.replace(/['\\]/g, ''), tmpTrigger ] ], tmpID);
+			}
+		});
+
 		test('triggerHTML degrades to a plain label when no card is registered', () =>
 		{
 			Expect(_Manager.triggerHTML('Nope', 7, 'Plain Label')).to.equal('Plain Label');
@@ -93,6 +116,15 @@ suite
 			Expect(tmpHTML).to.contain('psrs-card-trigger');
 			Expect(tmpHTML).to.contain('Ursula K. Le Guin');
 			Expect(tmpHTML).to.contain("openCard('Author','7'");
+		});
+
+		test('with RecordSetEscapeText, the label the tag reads from a record is text, and one of the app\'s own is written as it is', () =>
+		{
+			_Pict.TemplateProvider.addTemplate('Test-RecordCard-Text', '{~RecordCard:Nope^Record.IDAuthor^Record.Name~}|{~RecordCard:Nope^Record.IDAuthor^<em>Open</em>~}|{~RecordCard:Nope^Record.IDAuthor^Record.Missing~}');
+			const tmpRecord = { IDAuthor: '7<', Name: '<b>Ann</b>' };
+			Expect(_Pict.parseTemplateByHash('Test-RecordCard-Text', tmpRecord)).to.equal('<b>Ann</b>|<em>Open</em>|7<');
+			_Pict.settings.RecordSetEscapeText = true;
+			Expect(_Pict.parseTemplateByHash('Test-RecordCard-Text', tmpRecord)).to.equal('&lt;b&gt;Ann&lt;/b&gt;|<em>Open</em>|7&lt;');
 		});
 
 		test('the tag resolves the recordset from an address too (the association auto-trigger), degrading to the plain label when empty', () =>

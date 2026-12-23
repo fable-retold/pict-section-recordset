@@ -142,6 +142,8 @@ The default button bar includes:
 
 After successful save, the view navigates to the Read view for the new record.
 
+It also does that when the server refuses the record, and then opens the page of a record that does not exist. With [`RecordSetRejectRefusedWrites`](https://github.com/fable-retold/pict-section-recordset#refused-writes), which is off by default, the form stays open with what was typed, a toast gives the server's reason, and `save()` rejects.
+
 ## Templates
 
 The Create view uses these templates:

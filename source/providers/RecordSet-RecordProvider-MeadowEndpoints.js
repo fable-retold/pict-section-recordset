@@ -1,6 +1,8 @@
 
 const libRecordSetProviderBase = require('./RecordSet-RecordProvider-Base.js');
 
+const { isOptedIn, getWriteFailure } = require('../RecordSet-Options.js');
+
 /**
  * @typedef {import('./RecordSet-RecordProvider-Base.js').RecordSetFilter} RecordSetFilter
  * @typedef {import('./RecordSet-RecordProvider-Base.js').RecordSetResult} RecordSetResult
@@ -330,29 +332,6 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 	}
 
 	/**
-	 * The EntityProvider cache scope for this record set's single-record lookups (getRecordByGUID).
-	 * They run under their own scope because clearScope cannot clear the default empty scope, and
-	 * updateRecord / deleteRecord clear it once the API answers: otherwise the record page's View
-	 * after a Save would read the pre-save record from the entity provider's ~10 s cache.
-	 * @return {string}
-	 */
-	_recordLookupScope()
-	{
-		return `RSRecord::${ this.options.RecordSet || this.options.Entity }`;
-	}
-
-	/**
-	 * Drop the cached single-record lookups after a write (see _recordLookupScope).
-	 */
-	_clearRecordLookupCache()
-	{
-		if (typeof this.entityProvider.clearScope === 'function')
-		{
-			this.entityProvider.clearScope(this._recordLookupScope());
-		}
-	}
-
-	/**
 	 * Get a record by its ID or GUID.
 	 *
 	 * @param {string|number} pGuid - The ID or GUID of the record.
@@ -376,7 +355,7 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 		}
 		return new Promise((resolve, reject) =>
 		{
-			this.entityProvider.getEntitySet(this.options.Entity, tmpFilterString, (pError, pResult) =>
+			const fRecordsRead = (pError, pResult) =>
 			{
 				if (pError)
 				{
@@ -387,7 +366,14 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 					this.pict.log.error(`Multiple ${this.options.Entity} records found for GUID ${pGuid}`, { Records: pResult });
 				}
 				resolve(pResult[0]);
-			}, '', { Scope: this._recordLookupScope() });
+			};
+			if (isOptedIn(this.pict, 'RecordSetReadFreshRecord', this.options))
+			{
+				// The entity provider answers getEntitySet from its cache for some ten seconds; a page it always reads from the
+				// server. Two records are enough to notice a GUID that is there more than once.
+				return this.entityProvider.getEntitySetPage(this.options.Entity, tmpFilterString, 0, 2, fRecordsRead);
+			}
+			this.entityProvider.getEntitySet(this.options.Entity, tmpFilterString, fRecordsRead);
 		});
 	}
 
@@ -669,6 +655,7 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 	 * Create a new record.
 	 *
 	 * @param {Record<string, any>} pRecord - The record to create.
+	 * @return {Promise<any>} The API's answer. Rejects when there is none, and with RecordSetRejectRefusedWrites also for a refusal.
 	 */
 	async createRecord(pRecord)
 	{
@@ -683,9 +670,10 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 				body: pRecord,
 			}, (error, response, result) =>
 			{
+				const tmpFailure = getWriteFailure(this.pict, this.options, () => this.getIDField(), error, response, result);
 				if (error)
 				{
-					return reject(error);
+					return reject(tmpFailure);
 				}
 				// A new record changes the total; drop the cached count so the next render re-counts.
 				this._RecordSetCountCache = null;
@@ -698,6 +686,10 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 				{
 					this.pict.EntityProvider.clearScope(`RSList::${ this.options.RecordSet || this.options.Entity }`);
 				}
+				if (tmpFailure)
+				{
+					return reject(tmpFailure);
+				}
 				resolve(result);
 			});
 		});
@@ -707,6 +699,7 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 	 * Update a record.
 	 *
 	 * @param {Record<string, any>} pRecord - The record to update.
+	 * @return {Promise<any>} The API's answer. Rejects when there is none, and with RecordSetRejectRefusedWrites also for a refusal.
 	 */
 	async updateRecord(pRecord)
 	{
@@ -721,9 +714,10 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 				body: pRecord,
 			}, (error, response, result) =>
 			{
+				const tmpFailure = getWriteFailure(this.pict, this.options, () => this.getIDField(), error, response, result);
 				if (error)
 				{
-					return reject(error);
+					return reject(tmpFailure);
 				}
 				// An edit can move a record in or out of the active filter; drop the cached count to be safe.
 				this._RecordSetCountCache = null;
@@ -736,7 +730,10 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 				{
 					this.pict.EntityProvider.clearScope(`RSList::${ this.options.RecordSet || this.options.Entity }`);
 				}
-				this._clearRecordLookupCache();
+				if (tmpFailure)
+				{
+					return reject(tmpFailure);
+				}
 				resolve(result);
 			});
 		});
@@ -746,6 +743,7 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 	 * Delete a record.
 	 *
 	 * @param {Record<string, any>} pRecord - The record to delete.
+	 * @return {Promise<any>} The API's answer. Rejects when there is none, and with RecordSetRejectRefusedWrites also for a refusal.
 	 */
 	async deleteRecord(pRecord)
 	{
@@ -760,9 +758,10 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 				body: pRecord,
 			}, (error, response, result) =>
 			{
+				const tmpFailure = getWriteFailure(this.pict, this.options, () => this.getIDField(), error, response, result);
 				if (error)
 				{
-					return reject(error);
+					return reject(tmpFailure);
 				}
 				// A delete changes the total; drop the cached count so the next render re-counts.
 				this._RecordSetCountCache = null;
@@ -775,7 +774,10 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 				{
 					this.pict.EntityProvider.clearScope(`RSList::${ this.options.RecordSet || this.options.Entity }`);
 				}
-				this._clearRecordLookupCache();
+				if (tmpFailure)
+				{
+					return reject(tmpFailure);
+				}
 				resolve(result);
 			});
 		});

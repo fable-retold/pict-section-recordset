@@ -1,5 +1,7 @@
 const libPictProvider = require('pict-provider');
 
+const { isOptedIn, getWriteFailure } = require('../RecordSet-Options.js');
+
 /** @type {Record<string, any>} */
 const _DEFAULT_PROVIDER_CONFIGURATION =
 {
@@ -359,9 +361,10 @@ class PictRecordSetAssociationManager extends libPictProvider
 	 * @param {string} pAssociationHash
 	 * @param {string} pThisRecordSetName
 	 * @param {string|number} pThisID
+	 * @param {boolean} [pMustRead] - Reject when the rows cannot be read, instead of giving an empty list.
 	 * @return {Promise<Array<Record<string, any>>>}
 	 */
-	listJoinRecords(pAssociationHash, pThisRecordSetName, pThisID)
+	listJoinRecords(pAssociationHash, pThisRecordSetName, pThisID, pMustRead)
 	{
 		const tmpSides = this.resolveSides(pAssociationHash, pThisRecordSetName);
 		if (!tmpSides || pThisID === undefined || pThisID === null || pThisID === '')
@@ -370,10 +373,14 @@ class PictRecordSetAssociationManager extends libPictProvider
 		}
 		const tmpEntityProvider = this._entityProvider(tmpSides.association.JoinURLPrefix);
 		const tmpFilter = `FBV~${tmpSides.thisSide.JoinField}~EQ~${encodeURIComponent(pThisID)}`;
-		return new Promise((resolve) =>
+		return new Promise((resolve, reject) =>
 		{
 			tmpEntityProvider.getEntitySet(tmpSides.association.JoinEntity, tmpFilter, (pError, pRecords) =>
 			{
+				if (pMustRead && (pError || !Array.isArray(pRecords)))
+				{
+					return reject(pError || new Error(`the ${tmpSides.association.JoinEntity} records could not be read`));
+				}
 				if (pError)
 				{
 					this.pict.log.warn(`AssociationManager: failed to list ${tmpSides.association.JoinEntity} for ${tmpSides.thisSide.IDField}=${pThisID}.`, pError);
@@ -557,9 +564,10 @@ class PictRecordSetAssociationManager extends libPictProvider
 		{
 			tmpEntityProvider.createEntity(tmpSides.association.JoinEntity, tmpRecord, (pError, pBody) =>
 			{
-				if (pError)
+				const tmpFailure = getWriteFailure(this.pict, pThisRecordSetName, () => this.getJoinIDField(tmpSides.association), pError, null, pBody);
+				if (tmpFailure)
 				{
-					return reject(pError);
+					return reject(tmpFailure);
 				}
 				this._clearAssociationCache(tmpEntityProvider);
 				return resolve(pBody);
@@ -572,9 +580,10 @@ class PictRecordSetAssociationManager extends libPictProvider
 	 *
 	 * @param {string} pAssociationHash
 	 * @param {Record<string, any>} pJoinRecord
+	 * @param {string} [pThisRecordSetName] - The record set the user works on, for its RecordSetRejectRefusedWrites.
 	 * @return {Promise<Record<string, any>>}
 	 */
-	removeJoin(pAssociationHash, pJoinRecord)
+	removeJoin(pAssociationHash, pJoinRecord, pThisRecordSetName)
 	{
 		const tmpAssociation = this.associations[pAssociationHash];
 		if (!tmpAssociation || !pJoinRecord)
@@ -587,9 +596,10 @@ class PictRecordSetAssociationManager extends libPictProvider
 		{
 			tmpEntityProvider.deleteEntity(tmpAssociation.JoinEntity, tmpJoinID, (pError, pBody) =>
 			{
-				if (pError)
+				const tmpFailure = getWriteFailure(this.pict, pThisRecordSetName, () => this.getJoinIDField(tmpAssociation), pError, null, pBody);
+				if (tmpFailure)
 				{
-					return reject(pError);
+					return reject(tmpFailure);
 				}
 				this._clearAssociationCache(tmpEntityProvider);
 				return resolve(pBody);
@@ -604,9 +614,10 @@ class PictRecordSetAssociationManager extends libPictProvider
 	 * @param {string} pAssociationHash
 	 * @param {Record<string, any>} pJoinRecord - the full join row (as carried by listAssociatedRecords).
 	 * @param {Record<string, any>} pValues - the columns to change.
+	 * @param {string} [pThisRecordSetName] - The record set the user works on, for its RecordSetRejectRefusedWrites.
 	 * @return {Promise<Record<string, any>>}
 	 */
-	updateJoin(pAssociationHash, pJoinRecord, pValues)
+	updateJoin(pAssociationHash, pJoinRecord, pValues, pThisRecordSetName)
 	{
 		const tmpAssociation = this.associations[pAssociationHash];
 		if (!tmpAssociation || !pJoinRecord)
@@ -631,6 +642,11 @@ class PictRecordSetAssociationManager extends libPictProvider
 				if (pBody && pBody.ErrorCode)
 				{
 					return reject(new Error(`AssociationManager: join update rejected (ErrorCode ${pBody.ErrorCode}).`));
+				}
+				const tmpRefusal = getWriteFailure(this.pict, pThisRecordSetName, () => tmpJoinIDField, null, null, pBody);
+				if (tmpRefusal)
+				{
+					return reject(tmpRefusal);
 				}
 				this._clearAssociationCache(tmpEntityProvider);
 				return resolve(pBody);
@@ -669,8 +685,20 @@ class PictRecordSetAssociationManager extends libPictProvider
 			return tmpResult;
 		}
 
-		const tmpFromJoins = await this.listJoinRecords(pAssociationHash, pThisRecordSetName, pFromID);
-		const tmpToJoins = await this.listJoinRecords(pAssociationHash, pThisRecordSetName, pToID);
+		let tmpFromJoins;
+		let tmpToJoins;
+		try
+		{
+			const tmpMustRead = isOptedIn(this.pict, 'RecordSetRejectRefusedWrites', pThisRecordSetName);
+			tmpFromJoins = await this.listJoinRecords(pAssociationHash, pThisRecordSetName, pFromID, tmpMustRead);
+			tmpToJoins = await this.listJoinRecords(pAssociationHash, pThisRecordSetName, pToID, tmpMustRead);
+		}
+		catch (pError)
+		{
+			tmpResult.failed++;
+			this.pict.log.error(`AssociationManager: repointJoins failed for [${pAssociationHash}] (${pThisRecordSetName} ${pFromID} -> ${pToID}): ${pError.message || pError}`);
+			return tmpResult;
+		}
 
 		// The other-side ids pToID already links — repointing a from-join onto any of these would duplicate
 		// the pair, so those from-joins are dropped instead.
@@ -694,13 +722,13 @@ class PictRecordSetAssociationManager extends libPictProvider
 				if (tmpReal && tmpToOtherIDs[`${tmpOtherID}`])
 				{
 					// pToID already links this other-side record — drop the would-be duplicate join.
-					await this.removeJoin(pAssociationHash, tmpJoin);
+					await this.removeJoin(pAssociationHash, tmpJoin, pThisRecordSetName);
 					tmpResult.deletedDuplicate++;
 				}
 				else
 				{
 					// Repoint this side's column on the join row to pToID.
-					await this.updateJoin(pAssociationHash, tmpJoin, { [tmpSides.thisSide.JoinField]: pToID });
+					await this.updateJoin(pAssociationHash, tmpJoin, { [tmpSides.thisSide.JoinField]: pToID }, pThisRecordSetName);
 					if (tmpReal) { tmpToOtherIDs[`${tmpOtherID}`] = true; }
 					tmpResult.repointed++;
 				}

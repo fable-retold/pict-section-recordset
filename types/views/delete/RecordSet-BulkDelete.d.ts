@@ -108,8 +108,8 @@ declare class viewRecordSetBulkDelete extends libPictView {
     resetColumns(): void;
     /** Crude singularizer ("Books" -> "Book"). */
     _singular(pLabel: any): any;
-    /** Non-blocking notification via the host modal's toast, when available. */
-    _toast(pMessage: any, pType: any): void;
+    /** Non-blocking notification via the host modal's toast, when available. @param {any} pMessage @param {any} [pType] @param {Record<string, any>} [pOptions] - more of the toast's options */
+    _toast(pMessage: any, pType?: any, pOptions?: Record<string, any>): void;
 }
 declare namespace viewRecordSetBulkDelete {
     export { _DEFAULT_CONFIGURATION_BulkDelete as default_configuration };

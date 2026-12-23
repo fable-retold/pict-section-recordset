@@ -53,6 +53,12 @@ const recordSetConfig = {
     // Override read-only behavior in View mode
     RecordSetReadOverrideReadOnly: false,
 
+    // Options, off by default: see "Options" below
+    RecordSetRejectRefusedWrites: false,
+    RecordSetReadFreshRecord: false,
+    RecordSetReadSuppressEditButton: false,
+    RecordSetReadSuppressDeleteButton: false,
+
     // Tab configuration (for Split/Tab layouts)
     RecordSetReadTabTitle: 'User Details',
     RecordSetReadTabs: [
@@ -122,8 +128,20 @@ Displays a related record from another record set:
 In **View mode**, all form fields are rendered as read-only. In **Edit mode**, fields are editable based on their manifest configuration.
 
 The button bar adapts to the current mode:
-- View mode: Shows Edit button
+- View mode: Shows Edit and Delete buttons
 - Edit mode: Shows Save and Cancel buttons
+
+## Options
+
+These are off by default. The [README](https://github.com/fable-retold/pict-section-recordset#options) describes them in full.
+
+| Option | When it is on |
+|--------|---------------|
+| `RecordSetRejectRefusedWrites` | When the server refuses a save, the form stays open with what was typed and `save()` rejects. A refused delete stays on the record page. A toast gives the reason. |
+| `RecordSetReadFreshRecord` | The page reads the record from the server every time it opens, and the form works on a copy of it. |
+| `RecordSetReadSuppressEditButton` | The page has no Edit button. The Edit route still opens the form. |
+| `RecordSetReadSuppressDeleteButton` | The page has no Delete button. |
+| `RecordSetEscapeText` (for the whole app) | The heading shows the record's name as text. A `DisplayTitle` you set in `onBeforeRenderRead()` is written as HTML either way. |
 
 ## Lifecycle Hooks
 
@@ -161,6 +179,7 @@ class CustomReadView extends viewRecordSetRead {
 | Edit | Switch to edit mode | `edit()` |
 | Save | Save changes and return to view | `save()` |
 | Cancel | Discard changes and return to view | `cancel()` |
+| Delete | Ask first, then delete the record and go to the list | `deleteRecord()` |
 
 ## Templates
 
@@ -171,7 +190,7 @@ class CustomReadView extends viewRecordSetRead {
 | `PRSP-Read-Tab-Template` | Tab layout container |
 | `PRSP-Read-RecordRead-Template` | Record field display |
 | `PRSP-Read-RecordRead-Template-Row` | Individual field row |
-| `PRSP-Read-RecordButtonBar-Template` | Edit/Save/Cancel buttons |
+| `PRSP-Read-RecordButtonBar-Template` | Edit/Save/Cancel/Delete buttons |
 | `PRSP-Read-RecordTab-Template` | Tab content container |
 | `PRSP-Read-RecordTabNav-Template` | Tab navigation |
 
@@ -212,5 +231,7 @@ When in edit mode and the user clicks Save:
 2. The provider's `updateRecord()` method is called with form data
 3. `onBeforeView()` hook is called
 4. Navigation returns to view mode
+
+These steps also run to the end when the server refuses the record. With `RecordSetRejectRefusedWrites` they stop at step 2: the form stays open, and `save()` rejects with the server's reason.
 
 The record data is stored at `pict.AppData['{RecordSet}Details']`.
