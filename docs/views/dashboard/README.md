@@ -37,46 +37,37 @@ Manifests define the dashboard structure, columns, and computed values:
 
 ```javascript
 const dashboardManifest = {
-    Scope: 'SalesData',
+    Scope: 'SalesOverview',
     TitleTemplate: 'Sales Dashboard - {~D:Record.RecordSet~}',
 
-    TableCells: [
-        {
-            Key: 'ProductName',
-            DisplayName: 'Product',
-            PictDashboard: {
-                ValueTemplate: '{~D:Record.Payload.ProductName~}'
-            }
-        },
-        {
-            Key: 'Revenue',
-            DisplayName: 'Revenue',
-            ManifestHash: 'Currency',
-            PictDashboard: {
-                ValueTemplate: '${~D:Record.Payload.Revenue~}'
-            }
-        },
-        {
-            Key: 'GrowthRate',
-            DisplayName: 'Growth',
-            PictDashboard: {
-                // Computed column using solver
-                Solver: 'ComputeGrowthRate',
-                ValueTemplate: '<span class="{~D:Record.Computed.GrowthClass~}">{~D:Record.Computed.GrowthRate~}%</span>'
-            }
-        }
-    ],
-
     Descriptors: {
-        'GrowthRate': {
-            Hash: 'GrowthRate',
+        ProductName: {
+            Hash: 'ProductName',
+            Name: 'Product',
             PictDashboard: {
-                Solver: 'ComputeGrowthRate'
+                ValueTemplate: '{~RecordText:D:Record.Payload.ProductName~}'
+            }
+        },
+        Revenue: {
+            Hash: 'Revenue',
+            Name: 'Revenue',
+            PictDashboard: {
+                ValueTemplate: '{~Dollars:Record.Payload.Revenue~}'
+            }
+        },
+        GrowthRate: {
+            Hash: 'GrowthRate',
+            Name: 'Growth in %',
+            PictDashboard: {
+                // Worked out for each record
+                Equation: 'ROUND((Revenue - LastRevenue) / LastRevenue * 100, 1)'
             }
         }
     }
 };
 ```
+
+The columns are the descriptors that have a `PictDashboard`. Put the manifest under `Manifests` in the pict settings, with its `Scope` as the key.
 
 ## Specific Dashboards
 
@@ -121,49 +112,50 @@ This processes each record, running solvers defined in the manifest to populate 
 ### Simple Columns
 
 ```javascript
-TableCells: [
-    {
-        Key: 'Name',
-        DisplayName: 'Name',
+Descriptors: {
+    Name: {
+        Hash: 'Name',
+        Name: 'Name',
         PictDashboard: {
-            ValueTemplate: '{~D:Record.Payload.Name~}'
+            ValueTemplate: '{~RecordText:D:Record.Payload.Name~}'
         }
     }
-]
+}
 ```
 
 ### Computed Columns
 
 ```javascript
-TableCells: [
-    {
-        Key: 'Total',
-        DisplayName: 'Total',
+Descriptors: {
+    Total: {
+        Hash: 'Total',
+        Name: 'Total',
         PictDashboard: {
-            Solver: 'ComputeTotal',
-            ValueTemplate: '{~D:Record.Computed.Total~}'
+            Equation: 'Price * Quantity'
         }
     }
-]
+}
 ```
 
 ### Custom Rendering
 
 ```javascript
-TableCells: [
-    {
-        Key: 'Status',
-        DisplayName: 'Status',
+Descriptors: {
+    Status: {
+        Hash: 'Status',
+        Name: 'Status',
         PictDashboard: {
             ValueTemplate: /*html*/`
-                <span class="badge badge-{~D:Record.Payload.Status~}">
-                    {~D:Record.Payload.Status~}
+                <span class="badge badge-{~RecordText:D:Record.Payload.Status~}">
+                    {~RecordText:D:Record.Payload.Status~}
                 </span>
             `
         }
     }
-]
+}
 ```
+
+A `ValueTemplate` is written as HTML. `{~RecordText:D:…~}` writes the field as text when the app has [`RecordSetEscapeText`](https://github.com/fable-retold/pict-section-recordset#text-as-text) on. Without that option it writes what `{~D:…~}` writes, which is HTML. For a field that holds HTML to be drawn, use `{~D:…~}`.
 
 ## Lifecycle Hooks
 
@@ -287,11 +279,11 @@ const recordSetConfig = {
     RecordSetDashboardManifests: ['Overview', 'ByRegion', 'ByProduct', 'TimeSeries']
 };
 
-// Register manifests
-pict.PictSectionRecordSet.addManifest('Overview', overviewManifest);
-pict.PictSectionRecordSet.addManifest('ByRegion', regionManifest);
-pict.PictSectionRecordSet.addManifest('ByProduct', productManifest);
-pict.PictSectionRecordSet.addManifest('TimeSeries', timeSeriesManifest);
+// Register the manifests. Each one is found under its `Scope`: 'Overview', 'ByRegion', 'ByProduct' and 'TimeSeries'.
+pict.PictSectionRecordSet.addManifest(overviewManifest);
+pict.PictSectionRecordSet.addManifest(regionManifest);
+pict.PictSectionRecordSet.addManifest(productManifest);
+pict.PictSectionRecordSet.addManifest(timeSeriesManifest);
 ```
 
 Then navigate between them:

@@ -1,6 +1,6 @@
 const libPictView = require('pict-view');
 
-const { recordText } = require('../../RecordSet-Options.js');
+const { isOptedIn, recordText, recordScriptArgument, recordTemplates } = require('../../RecordSet-Options.js');
 
 /**
  * The Association Editor — a small, embeddable widget that manages one many-to-many association from
@@ -197,6 +197,8 @@ class viewRecordSetAssociationEditor extends libPictView
 	constructor(pFable, pOptions, pServiceHash)
 	{
 		let tmpOptions = Object.assign({}, _DEFAULT_CONFIGURATION_AssociationEditor, pOptions);
+		// The ID in a row is text. The row's data keeps it as it is, because the preview card of the record is looked up by it.
+		tmpOptions.Templates = recordTemplates(pFable, tmpOptions.Templates, [ [ '{~D:Record.OtherID~}', '{~RecordText:D:Record.OtherID~}' ] ]);
 		super(pFable, tmpOptions, pServiceHash);
 
 		/** @type {import('pict')} */
@@ -287,7 +289,10 @@ class viewRecordSetAssociationEditor extends libPictView
 			AddLabel: `Add ${tmpOtherLabel}`,
 			ListLabel: `Current ${tmpOtherLabel}`,
 			Count: `${tmpItems.length} ${tmpItems.length === 1 ? 'record' : 'records'}`,
-			Items: tmpItems,
+			// An item keeps its own JoinID, because it is found by it. Its row has the ID in a script.
+			Items: isOptedIn(this.pict, 'RecordSetEscapeText')
+				? tmpItems.map((pItem) => Object.assign({}, pItem, { JoinID: recordScriptArgument(this.pict, pItem.JoinID) }))
+				: tmpItems,
 			// One-or-zero-element slot drives the empty-state line (TS parses inner tags; NE would not).
 			EmptySlot: (tmpItems.length === 0) ? [ { EmptyText: `No ${tmpOtherLabel} associated yet — use the search above to add some.` } ] : [],
 			PickerMissing: !tmpPickerPresent,
@@ -521,7 +526,7 @@ class viewRecordSetAssociationEditor extends libPictView
 			const tmpRaw = tmpJoin[pField.Field];
 			return {
 				ViewHash: this.Hash,
-				JoinID: pItem.JoinID,
+				JoinID: recordScriptArgument(this.pict, pItem.JoinID),
 				Field: pField.Field,
 				Label: pField.Label || pField.Field,
 				IsCheckbox: (tmpType === 'checkbox'),

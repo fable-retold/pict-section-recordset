@@ -1,7 +1,7 @@
 
 const libRecordSetProviderBase = require('./RecordSet-RecordProvider-Base.js');
 
-const { isOptedIn, getWriteFailure } = require('../RecordSet-Options.js');
+const { isOptedIn, mapTexts, getWriteFailure } = require('../RecordSet-Options.js');
 
 /**
  * @typedef {import('./RecordSet-RecordProvider-Base.js').RecordSetFilter} RecordSetFilter
@@ -377,9 +377,45 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 		});
 	}
 
+	/**
+	 * The filters that the app has for this record set, with those of its FilterExperiences.
+	 *
+	 * @return {Array<Record<string, any>>}
+	 */
+	getConfiguredFilterClauses()
+	{
+		return super.getConfiguredFilterClauses().concat(Object.values(this._Experiences).flatMap((pExperience) => pExperience.FilterClauses || []));
+	}
+
+	/**
+	 * pict evaluates the templates in a filter before it asks the server. For an app with RecordSetEscapeText that is for the templates
+	 * in the filters that the app is configured with. In any other text a { is sent encoded, and the server reads it as the { it is.
+	 * Somebody typed that text, or it came with a link, or the app's code added the filter. Nothing here can tell these apart.
+	 *
+	 * @param {Array<Record<string, any>>} pClauses - The filters that are on.
+	 * @return {Array<Record<string, any>>} The filters for pict.
+	 */
+	_encodeForeignTemplates(pClauses)
+	{
+		if (!isOptedIn(this.pict, 'RecordSetEscapeText'))
+		{
+			return pClauses;
+		}
+		// Every text in a filter of the app's.
+		const tmpOwnTexts = new Set();
+		mapTexts(this.getConfiguredFilterClauses(), (pText) => tmpOwnTexts.add(pText));
+		return pClauses.map((pClause) =>
+		{
+			const tmpClause = mapTexts(pClause, (pText) => (tmpOwnTexts.has(pText) ? pText : pText.replace(/\{/g, '%7B')));
+			// pict encodes the values of this one itself.
+			return (pClause.Type === 'DistinctSelectedValueList') ? Object.assign(tmpClause, { Value: pClause.Value, Values: pClause.Values }) : tmpClause;
+		});
+	}
+
 	_prepareFilterState(pEntity, pOptions, pFilterExperienceResultAddress = 'Records')
 	{
-		const tmpClauses = [].concat(this.pict.Bundle._ActiveFilterState?.[pOptions.RecordSet || pOptions.Entity || this.options.Entity]?.FilterClauses || []);
+		const tmpActiveClauses = this.pict.Bundle._ActiveFilterState?.[pOptions.RecordSet || pOptions.Entity || this.options.Entity]?.FilterClauses || [];
+		const tmpClauses = [].concat(this.options.FilterEndpointOverride ? tmpActiveClauses : this._encodeForeignTemplates(tmpActiveClauses));
 		const tmpExperience = Object.assign({}, this.pict.Bundle._ActiveFilterState?.[pOptions.Entity || this.options.Entity]?.Experience || {});
 		if (!tmpExperience.ResultDestinationAddress)
 		{

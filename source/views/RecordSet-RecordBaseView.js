@@ -115,8 +115,40 @@ class viewPictSectionRecordSetViewBase extends libPictView
 		const tmpModal = this.pict.views['Pict-Section-Modal'];
 		if (tmpModal && typeof tmpModal.toast === 'function')
 		{
-			// Up long enough to read it.
-			tmpModal.toast(tmpMessage, { type: 'error', duration: Math.max(6000, tmpMessage.length * 60) });
+			// Up long enough to read it. The reason comes from the API, which can repeat what was sent: that is text, also in an app whose
+			// toasts take HTML.
+			tmpModal.toast(tmpMessage, Object.assign({ type: 'error', duration: Math.max(6000, tmpMessage.length * 60) }, isOptedIn(this.pict, 'RecordSetEscapeText') ? { allowHTML: false } : {}));
+		}
+	}
+
+	/**
+	 * The form section shows a JSON column with pict-section-objecteditor, which writes the keys in it into the scripts of its buttons. A
+	 * key with a quote ends such a script, and what follows it runs. For an app with RecordSetEscapeText the buttons take the key from
+	 * the row they are in. Called when the form is on the page.
+	 */
+	_secureObjectEditors()
+	{
+		if (!isOptedIn(this.pict, 'RecordSetEscapeText'))
+		{
+			return;
+		}
+		const tmpPath = `this.closest('[data-path]').getAttribute('data-path')`;
+		for (const tmpHash of Object.keys(this.pict.views).filter((pHash) => pHash.startsWith('Pict-Input-ObjectEditor-')))
+		{
+			const tmpView = this.pict.views[tmpHash];
+			const tmpTemplates = tmpView.options?.MacroTemplates?.Node || {};
+			const tmpOwnTemplates = Object.fromEntries(Object.entries(tmpTemplates).map(([ pKey, pTemplate ]) =>
+				[ pKey, String(pTemplate).split(`'{~D:Record.EscapedPath~}'`).join(tmpPath).split(`'{~D:Record.EscapedArrayPath~}'`).join(`${ tmpPath }.replace(/\\[\\d+\\]$/, '')`) ]));
+			if (Object.keys(tmpTemplates).some((pKey) => tmpTemplates[pKey] !== tmpOwnTemplates[pKey]))
+			{
+				tmpView.options.MacroTemplates = Object.assign({}, tmpView.options.MacroTemplates, { Node: tmpOwnTemplates });
+				tmpView.marshalToView();
+			}
+			// Now the key may only be left in the attribute of the row that the buttons take it from.
+			if (Object.values(tmpOwnTemplates).some((pTemplate) => /Escaped(Array)?Path/.test(pTemplate.replace(/data-path="[^"]*"/g, ''))))
+			{
+				this.pict.log.warn(`[PRSP] The JSON editor [${ tmpHash }] has the key of a row in a place that this version does not know. If that is a script, a key with a quote in it can end it. Is there a newer pict-section-recordset?`);
+			}
 		}
 	}
 

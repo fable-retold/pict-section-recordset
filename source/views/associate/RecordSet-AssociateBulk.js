@@ -1,5 +1,7 @@
 const libPictView = require('pict-view');
 
+const { recordScriptText, recordElementID, recordCell, recordTemplates } = require('../../RecordSet-Options.js');
+
 /**
  * The Bulk Associate screen — a purpose-built page for reconciling one anchor's joins in a single pass
  * ("which books belong to THIS store?"). The anchor recordset (the route's `:RecordSet`) is one side of
@@ -212,6 +214,8 @@ class viewRecordSetAssociateBulk extends libPictView
 	constructor(pFable, pOptions, pServiceHash)
 	{
 		let tmpOptions = Object.assign({}, _DEFAULT_CONFIGURATION_AssociateBulk, pOptions);
+		// See recordCell().
+		tmpOptions.Templates = recordTemplates(pFable, tmpOptions.Templates, [ [ 'title="{~D:Record.Value~}"', 'title="{~D:Record.Title~}"' ] ]);
 		super(pFable, tmpOptions, pServiceHash);
 
 		/** @type {import('pict') & { PictSectionRecordSet: any }} */
@@ -463,10 +467,10 @@ class viewRecordSetAssociateBulk extends libPictView
 		{
 			const tmpID = pRecord[tmpIDField];
 			return {
-				OtherID: tmpID,
-				RowID: `${this.safeKey}_row_${tmpID}`,
+				OtherID: recordScriptText(this.pict, tmpID),
+				RowID: `${this.safeKey}_row_${recordElementID(this.pict, tmpID)}`,
 				Selected: !!this._selected[String(tmpID)],
-				Cells: tmpColumns.map((pCol) => ({ Value: pCol.Template ? this.pict.parseTemplate(pCol.Template, pRecord) : pRecord[pCol.Key] })),
+				Cells: tmpColumns.map((pCol) => recordCell(this.pict, pCol, pRecord)),
 			};
 		});
 		const tmpAllSelected = (tmpRows.length > 0 && tmpRows.every((pRow) => pRow.Selected));
@@ -510,7 +514,7 @@ class viewRecordSetAssociateBulk extends libPictView
 		const tmpKey = String(pOtherID);
 		if (this._selected[tmpKey]) { delete this._selected[tmpKey]; }
 		else { this._selected[tmpKey] = true; }
-		const tmpRowElements = this.pict.ContentAssignment.getElement(`#${this.safeKey}_row_${pOtherID}`);
+		const tmpRowElements = this.pict.ContentAssignment.getElement(`#${this.safeKey}_row_${recordElementID(this.pict, pOtherID)}`);
 		if (tmpRowElements && tmpRowElements.length > 0)
 		{
 			tmpRowElements[0].classList.toggle('is-selected', !!this._selected[tmpKey]);

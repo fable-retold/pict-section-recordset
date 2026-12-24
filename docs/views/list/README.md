@@ -68,20 +68,20 @@ RecordSetListColumns: [
         DisplayName: 'Full Name',
         ManifestHash: 'Default',
         PictDashboard: {
-            ValueTemplate: '{~D:Record.Payload.Name~}'
+            ValueTemplate: '{~RecordText:D:Record.Payload.Name~}'
         }
     },
     {
         Key: 'Status',
         DisplayName: 'Account Status',
         PictDashboard: {
-            ValueTemplate: '<span class="status-{~D:Record.Payload.Status~}">{~D:Record.Payload.Status~}</span>'
+            ValueTemplate: '<span class="status-{~RecordText:D:Record.Payload.Status~}">{~RecordText:D:Record.Payload.Status~}</span>'
         }
     }
 ]
 ```
 
-The record is at `Record.Payload`, and `Record.Data` is the column. A `ValueTemplate` is written as HTML, and `{~D:~}` does not escape what it writes.
+The record is at `Record.Payload`, and `Record.Data` is the column. A `ValueTemplate` is written as HTML. `{~RecordText:D:…~}` writes the field as text when the app has [`RecordSetEscapeText`](https://github.com/fable-retold/pict-section-recordset#text-as-text) on. Without that option it writes what `{~D:…~}` writes, which is HTML. For a field that holds HTML to be drawn, use `{~D:…~}`.
 
 ## Auto-Generated Columns
 
@@ -127,25 +127,28 @@ For complex list displays, define a manifest:
 
 ```javascript
 const listManifest = {
+    Scope: 'UserListManifest',
     TitleTemplate: '{~D:Record.RecordSet~} Directory',
-    TableCells: [
-        {
-            Key: 'Name',
-            DisplayName: 'Name',
+    Descriptors: {
+        Name: {
+            Hash: 'Name',
+            Name: 'Name',
             PictDashboard: {
-                ValueTemplate: '<a href="#/PSRS/User/View/{~D:Record.Payload.GUIDUser~}">{~D:Record.Payload.Name~}</a>'
+                ValueTemplate: '<a href="#/PSRS/User/View/{~RecordText:D:Record.Payload.GUIDUser~}">{~RecordText:D:Record.Payload.Name~}</a>'
             }
         },
-        {
-            Key: 'Email',
-            DisplayName: 'Email',
+        Email: {
+            Hash: 'Email',
+            Name: 'Email',
             PictDashboard: {
-                ValueTemplate: '<a href="mailto:{~D:Record.Payload.Email~}">{~D:Record.Payload.Email~}</a>'
+                ValueTemplate: '<a href="mailto:{~RecordText:D:Record.Payload.Email~}">{~RecordText:D:Record.Payload.Email~}</a>'
             }
         }
-    ]
+    }
 };
 ```
+
+The columns are the descriptors that have a `PictDashboard`. Put the manifest under `Manifests` in the pict settings, with its `Scope` as the key.
 
 ## Child Views
 

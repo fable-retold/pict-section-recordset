@@ -311,6 +311,7 @@ class viewRecordSetCreate extends libPictRecordSetRecordView
 					this.pict.views[`PictSectionForm-${ s.Hash }`].render();
 					this.pict.views[`PictSectionForm-${ s.Hash }`].marshalToView();
 				}
+				this._secureObjectEditors();
 				return true;
 			}.bind(this));
 	}

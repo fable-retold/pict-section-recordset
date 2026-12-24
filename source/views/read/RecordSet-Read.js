@@ -1,7 +1,7 @@
 const libPictRecordSetRecordView = require('../RecordSet-RecordBaseView.js');
 const libViewAssociationEditor = require('../associate/RecordSet-AssociationEditor.js');
 
-const { isOptedIn, recordText } = require('../../RecordSet-Options.js');
+const { isOptedIn, recordText, recordFilterText, recordTemplates } = require('../../RecordSet-Options.js');
 
 // Identity + audit field names stamped on (virtually) every Meadow entity. These are
 // surfaced through the record audit header (the first-class activity line + the Details
@@ -336,14 +336,14 @@ const _DEFAULT_CONFIGURATION__Read = (
 
 /**
  * What the templates above write of a record, and what they have in its place for an app with RecordSetEscapeText. The copy
- * buttons then take the value from where the template had it, because no escaping makes it safe inside a script.
+ * buttons have the value in a script, where escaping it as HTML does not help: see recordScriptText().
  */
 const _RECORD_TEXT =
 [
 	[ '<code>{~D:AppData.PRSP_RecordAudit.IDValue~}</code>', '<code>{~RecordText:D:AppData.PRSP_RecordAudit.IDValue~}</code>' ],
 	[ '<code>{~D:AppData.PRSP_RecordAudit.GUIDValue~}</code>', '<code>{~RecordText:D:AppData.PRSP_RecordAudit.GUIDValue~}</code>' ],
-	[ `copyValue('{~D:AppData.PRSP_RecordAudit.IDValue~}')`, 'copyValue(_Pict.AppData.PRSP_RecordAudit.IDValue)' ],
-	[ `copyValue('{~D:AppData.PRSP_RecordAudit.GUIDValue~}')`, 'copyValue(_Pict.AppData.PRSP_RecordAudit.GUIDValue)' ],
+	[ `copyValue('{~D:AppData.PRSP_RecordAudit.IDValue~}')`, `copyValue('{~RecordScriptText:D:AppData.PRSP_RecordAudit.IDValue~}')` ],
+	[ `copyValue('{~D:AppData.PRSP_RecordAudit.GUIDValue~}')`, `copyValue('{~RecordScriptText:D:AppData.PRSP_RecordAudit.GUIDValue~}')` ],
 	[ '{~D:Record.NameFirst~} {~D:Record.NameLast~}', '{~RecordText:D:Record.NameFirst~} {~RecordText:D:Record.NameLast~}' ],
 	[ '{~DVBK:Record.Payload.Data:Record.Payload.Payload.GUIDAddress~}', '{~RecordText:DVBK:Record.Payload.Data:Record.Payload.Payload.GUIDAddress~}' ],
 ];
@@ -353,11 +353,7 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 	constructor(pFable, pOptions, pServiceHash)
 	{
 		let tmpOptions = Object.assign({}, _DEFAULT_CONFIGURATION__Read, pOptions);
-		if (isOptedIn(pFable, 'RecordSetEscapeText'))
-		{
-			tmpOptions.Templates = tmpOptions.Templates.map((pTemplate) => Object.assign({}, pTemplate,
-				{ Template: _RECORD_TEXT.reduce((pText, [ pPiece, pInstead ]) => pText.replace(pPiece, pInstead), pTemplate.Template) }));
-		}
+		tmpOptions.Templates = recordTemplates(pFable, tmpOptions.Templates, _RECORD_TEXT);
 		super(pFable, tmpOptions, pServiceHash);
 
 		this.layoutType = 'Basic';
@@ -1141,6 +1137,7 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 					this.pict.views[`PictSectionForm-${ s.Hash }`].render();
 					this.pict.views[`PictSectionForm-${ s.Hash }`].marshalToView();
 				}
+				this._secureObjectEditors();
 				for (const t of this.tabs)
 				{
 					// Isolate each tab's render: the tabs share one sequential loop, so without this a single
@@ -1534,15 +1531,16 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 
 					const getJoin = async (remote, field, value) => {
 						let result = null;
+						const tmpFilter = `FBV~${ field }~EQ~${ recordFilterText(this.pict, value) }`;
 						if (this.pict.providers[`RSP-Provider-${ remote }`])
 						{
-							result = await this.pict.providers[`RSP-Provider-${ remote }`].getRecordsInline(`FBV~${ field }~EQ~${ value }`);
+							result = await this.pict.providers[`RSP-Provider-${ remote }`].getRecordsInline(tmpFilter);
 						}
 						else
 						{
 							result = await new Promise((resolve, reject) =>
 							{
-								this.pict.EntityProvider.getEntitySet(remote, `FBV~${ field }~EQ~${ value }`, (pError, pResult) =>
+								this.pict.EntityProvider.getEntitySet(remote, tmpFilter, (pError, pResult) =>
 								{
 									if (pError)
 									{
@@ -1625,6 +1623,7 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 						this.pict.views[`PictSectionForm-${ s.Hash }`].render();
 						this.pict.views[`PictSectionForm-${ s.Hash }`].marshalToView();
 					}
+					this._secureObjectEditors();
 				};
 				validTabs.push(t);
 			}

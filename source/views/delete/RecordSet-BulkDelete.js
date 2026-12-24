@@ -1,6 +1,6 @@
 const libPictView = require('pict-view');
 
-const { isOptedIn } = require('../../RecordSet-Options.js');
+const { isOptedIn, recordFieldText, recordScriptText, recordElementID } = require('../../RecordSet-Options.js');
 
 /**
  * The Bulk Delete screen — select a batch of a recordset's records and delete them together (to clean up
@@ -428,7 +428,7 @@ class viewRecordSetBulkDelete extends libPictView
 		// same clauses drive the fetch), mirroring how the List view rehydrates filters from the URL.
 		if (this._filterExperience && this.pict.views['PRSP-Filters'])
 		{
-			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(this._filterExperience);
+			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(this._filterExperience, this._recordSet);
 			if (tmpExperienceFromURL)
 			{
 				this.pict.manifest.setValueByHash(this.pict.Bundle, `_ActiveFilterState[${this._recordSet}].FilterClauses`, tmpExperienceFromURL);
@@ -542,10 +542,10 @@ class viewRecordSetBulkDelete extends libPictView
 		{
 			const tmpID = pRecord[tmpIDField];
 			return {
-				RecordID: tmpID,
-				RowID: `${this.safeKey}_row_${tmpID}`,
+				RecordID: recordScriptText(this.pict, tmpID),
+				RowID: `${this.safeKey}_row_${recordElementID(this.pict, tmpID)}`,
 				Selected: !!this._selected[String(tmpID)],
-				Cells: tmpColumns.map((pCol) => ({ Value: this._cellValue(pRecord, pCol) })),
+				Cells: tmpColumns.map((pCol) => ({ Value: recordFieldText(this.pict, this._cellValue(pRecord, pCol)) })),
 			};
 		});
 		const tmpAllSelected = (tmpRows.length > 0 && tmpRows.every((pRow) => pRow.Selected));
@@ -578,7 +578,7 @@ class viewRecordSetBulkDelete extends libPictView
 		const tmpKey = String(pRecordID);
 		if (this._selected[tmpKey]) { delete this._selected[tmpKey]; delete this._replacement[tmpKey]; }
 		else { this._selected[tmpKey] = true; }
-		const tmpRowElements = this.pict.ContentAssignment.getElement(`#${this.safeKey}_row_${pRecordID}`);
+		const tmpRowElements = this.pict.ContentAssignment.getElement(`#${this.safeKey}_row_${recordElementID(this.pict, pRecordID)}`);
 		if (tmpRowElements && tmpRowElements.length > 0)
 		{
 			tmpRowElements[0].classList.toggle('is-selected', !!this._selected[tmpKey]);
@@ -630,7 +630,7 @@ class viewRecordSetBulkDelete extends libPictView
 		const tmpRows = tmpSelectedIDs.map((pID) => (
 			{
 				RecordID: pID,
-				Display: this._displayName(this._recordsByID[pID] || {}),
+				Display: recordFieldText(this.pict, this._displayName(this._recordsByID[pID] || {})),
 				PickerHostID: `${this.safeKey}_repl_${String(pID).replace(/[^A-Za-z0-9]/g, '_')}`,
 			}));
 		const tmpHTML = this.pict.parseTemplateByHash('PRSP-BulkDelete-Reassign',
@@ -680,6 +680,7 @@ class viewRecordSetBulkDelete extends libPictView
 		if (this.pict.PictSectionRecordSet)
 		{
 			this.pict.PictSectionRecordSet.applyFieldDecoration(tmpConfig, this.provider.options.Entity);
+			this.pict.PictSectionRecordSet.applyRecordText?.(tmpConfig);
 		}
 		tmpPickerProvider.createEntityPicker(tmpPickerHash, tmpConfig);
 		// createEntityPicker builds the picker view but does not paint it into the host — render it, then
@@ -884,7 +885,8 @@ class viewRecordSetBulkDelete extends libPictView
 		const tmpModal = this.pict.views['Pict-Section-Modal'];
 		if (tmpModal && typeof tmpModal.toast === 'function')
 		{
-			tmpModal.toast(pMessage, Object.assign({ type: pType || 'info' }, pOptions));
+			// A reason in it comes from the API, which can repeat what was sent: that is text, also in an app whose toasts take HTML.
+			tmpModal.toast(pMessage, Object.assign({ type: pType || 'info' }, pOptions, isOptedIn(this.pict, 'RecordSetEscapeText') ? { allowHTML: false } : {}));
 		}
 	}
 }

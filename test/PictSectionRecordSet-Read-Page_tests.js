@@ -353,9 +353,14 @@ suite
 
 						const tmpCopied = [];
 						pPict.views['RSP-RecordSet-Read'].copyValue = (pValue) => tmpCopied.push(pValue);
-						document.querySelectorAll('.prsp-audit-copy').forEach((pButton) => new Function('_Pict', pButton.getAttribute('onclick'))(pPict));
-						Expect(tmpCopied).to.deep.equal([ 3, HOSTILE_GUID ]);
+						const fCopy = () => document.querySelectorAll('.prsp-audit-copy').forEach((pButton) => new Function('_Pict', pButton.getAttribute('onclick'))(pPict));
+						fCopy();
+						Expect(tmpCopied).to.deep.equal([ '3', HOSTILE_GUID ]);
 						Expect(window.HIT).to.equal(undefined);
+
+						await navigate(pPict, '/PSRS/Book/View/nobody');
+						fCopy();
+						Expect(tmpCopied.slice(2)).to.deep.equal([ '', '' ], 'There is nothing to copy without a record.');
 					}, fDone, { ReadLayout: tmpLayout, RecordSetReadTabs: [] }, { RecordSetEscapeText: true });
 				});
 		}

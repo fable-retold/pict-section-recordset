@@ -187,6 +187,15 @@ declare class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase 
      *                                      Deleted filter suppresses the automatic `Deleted = 0`).
      */
     getRecordByGUID(pGuid: string | number, pIncludeDeleted?: boolean): Promise<any>;
+    /**
+     * pict evaluates the templates in a filter before it asks the server. For an app with RecordSetEscapeText that is for the templates
+     * in the filters that the app is configured with. In any other text a { is sent encoded, and the server reads it as the { it is.
+     * Somebody typed that text, or it came with a link, or the app's code added the filter. Nothing here can tell these apart.
+     *
+     * @param {Array<Record<string, any>>} pClauses - The filters that are on.
+     * @return {Array<Record<string, any>>} The filters for pict.
+     */
+    _encodeForeignTemplates(pClauses: Array<Record<string, any>>): Array<Record<string, any>>;
     _prepareFilterState(pEntity: any, pOptions: any, pFilterExperienceResultAddress?: string): any[];
     /**
      * Derive the Lite `ExtraColumns` for a list fetch from the manifest's displayed

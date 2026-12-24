@@ -1,5 +1,7 @@
 const libPictView = require('pict-view');
 
+const { recordScriptText, recordElementID, recordCell, recordTemplates, textTemplate } = require('../../RecordSet-Options.js');
+
 /**
  * The Bulk Unlink screen — the removal counterpart to Assign/Matrix. Pick one anchor record (a specific
  * book OR a specific store), see ALL of its current associations in a selectable record table
@@ -196,6 +198,8 @@ class viewRecordSetAssociateUnlink extends libPictView
 	constructor(pFable, pOptions, pServiceHash)
 	{
 		let tmpOptions = Object.assign({}, _DEFAULT_CONFIGURATION_AssociateUnlink, pOptions);
+		// See recordCell().
+		tmpOptions.Templates = recordTemplates(pFable, tmpOptions.Templates, [ [ 'title="{~D:Record.Value~}"', 'title="{~D:Record.Title~}"' ] ]);
 		super(pFable, tmpOptions, pServiceHash);
 
 		/** @type {import('pict') & { PictSectionRecordSet: any }} */
@@ -400,7 +404,7 @@ class viewRecordSetAssociateUnlink extends libPictView
 			if (String(pItem.Display).toLowerCase().includes(tmpTerm)) { return true; }
 			return tmpColumns.some((pCol) =>
 			{
-				const tmpValue = pCol.Template ? this.pict.parseTemplate(pCol.Template, pItem.OtherRecord) : pItem.OtherRecord[pCol.Key];
+				const tmpValue = pCol.Template ? this.pict.parseTemplate(textTemplate(this.pict, pCol.Template), pItem.OtherRecord) : pItem.OtherRecord[pCol.Key];
 				return (tmpValue !== undefined && tmpValue !== null) && String(tmpValue).toLowerCase().includes(tmpTerm);
 			});
 		});
@@ -413,10 +417,10 @@ class viewRecordSetAssociateUnlink extends libPictView
 		const tmpItems = this._filteredItems();
 		const tmpRows = tmpItems.map((pItem) => (
 			{
-				JoinID: pItem.JoinID,
-				RowID: `${this.safeKey}_row_${pItem.JoinID}`,
+				JoinID: recordScriptText(this.pict, pItem.JoinID),
+				RowID: `${this.safeKey}_row_${recordElementID(this.pict, pItem.JoinID)}`,
 				Selected: !!this._selected[String(pItem.JoinID)],
-				Cells: tmpColumns.map((pCol) => ({ Value: pCol.Template ? this.pict.parseTemplate(pCol.Template, pItem.OtherRecord) : pItem.OtherRecord[pCol.Key] })),
+				Cells: tmpColumns.map((pCol) => recordCell(this.pict, pCol, pItem.OtherRecord)),
 			}));
 		const tmpAllSelected = (tmpRows.length > 0 && tmpRows.every((pRow) => pRow.Selected));
 		const tmpTableRecord = {
@@ -446,7 +450,7 @@ class viewRecordSetAssociateUnlink extends libPictView
 		const tmpKey = String(pJoinID);
 		if (this._selected[tmpKey]) { delete this._selected[tmpKey]; }
 		else { this._selected[tmpKey] = true; }
-		const tmpRowElements = this.pict.ContentAssignment.getElement(`#${this.safeKey}_row_${pJoinID}`);
+		const tmpRowElements = this.pict.ContentAssignment.getElement(`#${this.safeKey}_row_${recordElementID(this.pict, pJoinID)}`);
 		if (tmpRowElements && tmpRowElements.length > 0)
 		{
 			tmpRowElements[0].classList.toggle('is-selected', !!this._selected[tmpKey]);

@@ -112,6 +112,12 @@ DateSampled: {
 The range is seeded once per field and **never over a value the user set**, so a
 shared or restored filter experience keeps its own dates.
 
+## Filters in a Link
+
+The address of a list or a dashboard holds the filters that are on, so a link shows somebody else the same records. A filter there brings its label, templates and input along, and all of it is used as the link says.
+
+With [`RecordSetEscapeText`](https://github.com/fable-retold/pict-section-recordset#links-with-filters) on, which is off by default, the link decides what to look for, and the templates and the input are those of the filter in your configuration.
+
 ## Filter Operators
 
 Available operators for filter conditions:

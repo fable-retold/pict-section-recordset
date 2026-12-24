@@ -6,7 +6,9 @@
 const Chai = require('chai');
 const Expect = Chai.expect;
 
-const { isOptedIn, recordText } = require('../source/RecordSet-Options.js');
+const libPict = require('pict');
+
+const { isOptedIn, recordText, recordTemplates, plainText, addRecordTextTags } = require('../source/RecordSet-Options.js');
 
 suite
 (
@@ -56,6 +58,48 @@ suite
 				Expect(recordText({ settings: {} }, tmpRecord)).to.equal(tmpRecord);
 				Expect(recordText({ settings: { RecordSetEscapeText: true } }, tmpText)).to.equal('&lt;b&gt;&quot;Sons&quot; &amp; &#39;co&#39;&lt;/b&gt;');
 				Expect(recordText({ settings: { RecordSetEscapeText: true } }, null)).to.equal('null');
+			});
+
+		test(
+			'the templates of a view are handed on as they are, and have other pieces in them with RecordSetEscapeText',
+			() =>
+			{
+				const tmpOn = { settings: { RecordSetEscapeText: true } };
+				const tmpTemplates = [ { Hash: 'Row', Template: '<b>{~D:A~}</b><i>{~D:A~}</i>{~D:B~}' }, { Hash: 'Empty' } ];
+				const tmpBefore = JSON.parse(JSON.stringify(tmpTemplates));
+				const tmpPieces = [ [ '{~D:A~}', '{~X:A~}' ], [ '{~D:B~}', '{~X:B~}' ] ];
+				Expect(recordTemplates({ settings: {} }, tmpTemplates, tmpPieces)).to.equal(tmpTemplates);
+				Expect(recordTemplates(tmpOn, tmpTemplates, tmpPieces)).to.deep.equal([ { Hash: 'Row', Template: '<b>{~X:A~}</b><i>{~X:A~}</i>{~X:B~}' }, { Hash: 'Empty' } ]);
+				Expect(tmpTemplates).to.deep.equal(tmpBefore, 'An app can have the same templates in another view.');
+				Expect(recordTemplates(tmpOn, undefined, tmpPieces)).to.equal(undefined);
+			});
+
+		for (const tmpEscaped of [ false, true ])
+		{
+			test(
+				`the tags of the app's own that have the names of the two for scripts ${ tmpEscaped ? 'make room for the module\'s with RecordSetEscapeText' : 'stay' }`,
+				() =>
+				{
+					const tmpPict = new libPict({ RecordSetEscapeText: tmpEscaped });
+					const TAGS = '{~RecordText:D:Record.Name~}|{~RecordScriptText:D:Record.Name~}|{~RecordScriptArgument:D:Record.Name~}';
+					addRecordTextTags(tmpPict);
+					const tmpOfTheModule = tmpEscaped ? '&lt;b&gt;|\\u003cb\\u003e|\'\\u003cb\\u003e\'' : '<b>|<b>|<b>';
+					Expect(tmpPict.parseTemplate(TAGS, { Name: '<b>' })).to.equal(tmpOfTheModule);
+
+					for (const tmpTag of [ 'RecordText', 'RecordScriptText', 'RecordScriptArgument' ])
+					{
+						tmpPict.MetaTemplate.addPatternBoth(`{~${ tmpTag }:`, '~}', () => 'OWN', (pHash, pData, fCallback) => fCallback(null, 'OWN'));
+					}
+					addRecordTextTags(tmpPict);
+					Expect(tmpPict.parseTemplate(TAGS, { Name: '<b>' })).to.equal(tmpEscaped ? tmpOfTheModule : '<b>|OWN|OWN');
+				});
+		}
+
+		test(
+			'a text from a link loses the characters that mean something in markup, in a script or in a template',
+			() =>
+			{
+				Expect(plainText({ Label: '<b>"It\'s" & `{~D:X~}`</b>\\', Lines: [ 'one\n\ttwo\u0000', 5, null ] })).to.deep.equal({ Label: 'bIts  ~D:X~/b', Lines: [ 'onetwo', 5, null ] });
 			});
 	}
 );

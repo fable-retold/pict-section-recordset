@@ -302,6 +302,20 @@ class RecordSetProviderBase extends libPictProvider
 	}
 
 	/**
+	 * The filters that the app has for this record set: those of its columns, and those in the app's Filters and FilterCriteria.
+	 *
+	 * @return {Array<Record<string, any>>}
+	 */
+	getConfiguredFilterClauses()
+	{
+		/** @type {any} */
+		const tmpFilterManager = this.pict.providers.FilterManager;
+		return Object.values(this.getFilterSchema() || {}).flatMap((pField) => pField?.AvailableClauses || []).concat(
+			Object.values(tmpFilterManager?.filters || {}),
+			Object.values(tmpFilterManager?.filterCriteria || {}).flat());
+	}
+
+	/**
 	 * @param {string} pFilterKey - The filter key to add the clause for.
 	 * @param {string} pClauseKey - The clause key to add.
 	 */

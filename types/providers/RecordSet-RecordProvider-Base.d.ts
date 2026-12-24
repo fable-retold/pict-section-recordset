@@ -168,6 +168,12 @@ declare class RecordSetProviderBase extends libPictProvider {
      */
     getFilterSchema(): Record<string, Record<string, any>>;
     /**
+     * The filters that the app has for this record set: those of its columns, and those in the app's Filters and FilterCriteria.
+     *
+     * @return {Array<Record<string, any>>}
+     */
+    getConfiguredFilterClauses(): Array<Record<string, any>>;
+    /**
      * @param {string} pFilterKey - The filter key to add the clause for.
      * @param {string} pClauseKey - The clause key to add.
      */

@@ -293,7 +293,7 @@ class viewRecordSetDashboard extends libPictRecordSetRecordView
 		if (tmpEncodedFilterExperience)
 		{
 			// shove filter xp into the active filters for this recordset
-			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(pSerializedFilterExperience);
+			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(pSerializedFilterExperience, pRecordSetConfiguration.RecordSet);
 			if (tmpExperienceFromURL)
 			{
 				this.pict.manifest.setValueByHash(this.pict.Bundle, `_ActiveFilterState[${pRecordSetConfiguration.RecordSet}].FilterClauses`, tmpExperienceFromURL);
@@ -563,6 +563,7 @@ class viewRecordSetDashboard extends libPictRecordSetRecordView
 					this.pict.views[`PictSectionForm-${ s.Hash }`].render();
 					this.pict.views[`PictSectionForm-${ s.Hash }`].marshalToView();
 				}
+				this._secureObjectEditors();
 			}.bind(this));
 	}
 
@@ -645,7 +646,7 @@ class viewRecordSetDashboard extends libPictRecordSetRecordView
 		if (tmpEncodedFilterExperience)
 		{
 			// shove filter xp into the active filters for this recordset
-			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(pSerializedFilterExperience);
+			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(pSerializedFilterExperience, pRecordSetConfiguration.RecordSet);
 			if (tmpExperienceFromURL)
 			{
 				this.pict.manifest.setValueByHash(this.pict.Bundle, `_ActiveFilterState[${pRecordSetConfiguration.RecordSet}].FilterClauses`, tmpExperienceFromURL);

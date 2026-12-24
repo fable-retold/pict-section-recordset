@@ -295,7 +295,7 @@ suite
 		for (const tmpEscaped of [ false, true ])
 		{
 			test(
-				`a filter on a linked user: the names found and chosen are written as ${ tmpEscaped ? 'text, with RecordSetEscapeText' : 'HTML' }, and a template of the app's own as it is`,
+				`a filter on a linked user: the names found and chosen are written as ${ tmpEscaped ? 'text, with RecordSetEscapeText' : 'HTML' }, also by a template of the app's own`,
 				() => withApp({ RecordSetEscapeText: tmpEscaped }, async (pPict) =>
 				{
 					await paintedCells(pPict, 'List');
@@ -332,7 +332,7 @@ suite
 
 					tmpClause.ExternalRecordDisplayTemplate = '<b class="own-name">{~D:Record.Data.NameLast~}</b>';
 					fClick(document.querySelector('[id$=_Button_Search]'));
-					Expect((await fPainted('.own-name'))[0].querySelectorAll('img').length).to.equal(1);
+					Expect((await fPainted('.own-name'))[0].querySelectorAll('img').length).to.equal(tmpImages);
 				}));
 		}
 

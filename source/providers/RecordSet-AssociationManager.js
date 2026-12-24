@@ -1,6 +1,6 @@
 const libPictProvider = require('pict-provider');
 
-const { isOptedIn, getWriteFailure } = require('../RecordSet-Options.js');
+const { isOptedIn, textTemplate, getWriteFailure } = require('../RecordSet-Options.js');
 
 /** @type {Record<string, any>} */
 const _DEFAULT_PROVIDER_CONFIGURATION =
@@ -330,6 +330,8 @@ class PictRecordSetAssociationManager extends libPictProvider
 	 * Label, Template}` spec the picker's EntityTags uses, so the editor's current-associations list shows
 	 * the same disambiguation chips as the add picker.
 	 *
+	 * They hold what the record says. Whoever draws them makes that safe, as the editor does for an app with RecordSetEscapeText.
+	 *
 	 * @param {Array<string|Record<string, any>>} pChipFields
 	 * @param {Record<string, any>} pRecord
 	 * @return {Array<any>}
@@ -346,7 +348,7 @@ class PictRecordSetAssociationManager extends libPictProvider
 				if (typeof pSpec === 'string') { return pRecord[pSpec]; }
 				if (pSpec && typeof pSpec === 'object')
 				{
-					const tmpValue = pSpec.Template ? this.pict.parseTemplate(pSpec.Template, pRecord) : pRecord[pSpec.Field];
+					const tmpValue = pSpec.Template ? this.pict.parseTemplate(textTemplate(this.pict, pSpec.Template), pRecord) : pRecord[pSpec.Field];
 					if (tmpValue === undefined || tmpValue === null || tmpValue === '') { return ''; }
 					return pSpec.Label ? `${pSpec.Label}: ${tmpValue}` : tmpValue;
 				}
@@ -888,11 +890,14 @@ class PictRecordSetAssociationManager extends libPictProvider
 		// Field decoration (module policy, resolved per entity by the metacontroller): when this side's
 		// entity is opted in, the picker offers a ⚙ to pin an extra column onto each row (the "six
 		// Volkerts" disambiguation). Caller overrides still win in the Object.assign below.
-		if (this.pict.PictSectionRecordSet)
+		const tmpMetaController = this.pict.PictSectionRecordSet;
+		if (tmpMetaController)
 		{
-			this.pict.PictSectionRecordSet.applyFieldDecoration(tmpConfig, pSide.Entity);
+			tmpMetaController.applyFieldDecoration(tmpConfig, pSide.Entity);
 		}
-		return Object.assign(tmpConfig, pOverrides || {});
+		Object.assign(tmpConfig, pOverrides || {});
+		// An app that uses this manager without the module's controller can have a smaller one in its place.
+		return tmpMetaController?.applyRecordText ? tmpMetaController.applyRecordText(tmpConfig) : tmpConfig;
 	}
 
 	/**

@@ -1,5 +1,7 @@
 const libPictView = require('pict-view');
 
+const { recordScriptText, recordElementID, recordCell, recordTemplates } = require('../../RecordSet-Options.js');
+
 /**
  * The Matrix Associate screen — a dual-TABLE bulk-link tool for one association. Unlike the chip-picker
  * screens, each side is a full record table with configurable columns (per-side `TableColumns`) and a
@@ -215,6 +217,8 @@ class viewRecordSetAssociateMatrix extends libPictView
 	constructor(pFable, pOptions, pServiceHash)
 	{
 		let tmpOptions = Object.assign({}, _DEFAULT_CONFIGURATION_AssociateMatrix, pOptions);
+		// See recordCell().
+		tmpOptions.Templates = recordTemplates(pFable, tmpOptions.Templates, [ [ 'title="{~D:Record.Value~}"', 'title="{~D:Record.Title~}"' ] ]);
 		super(pFable, tmpOptions, pServiceHash);
 
 		/** @type {import('pict') & { PictSectionRecordSet: any }} */
@@ -431,10 +435,10 @@ class viewRecordSetAssociateMatrix extends libPictView
 			const tmpID = pRecord[tmpIDField];
 			return {
 				Column: pColumn,
-				Value: tmpID,
-				RowID: `${this.safeKey}_${pColumn}_row_${tmpID}`,
+				Value: recordScriptText(this.pict, tmpID),
+				RowID: `${this.safeKey}_${pColumn}_row_${recordElementID(this.pict, tmpID)}`,
 				Selected: !!tmpState.selected[String(tmpID)],
-				Cells: tmpColumns.map((pCol) => ({ Value: pCol.Template ? this.pict.parseTemplate(pCol.Template, pRecord) : pRecord[pCol.Key] })),
+				Cells: tmpColumns.map((pCol) => recordCell(this.pict, pCol, pRecord)),
 			};
 		});
 		const tmpTableRecord = {
@@ -547,7 +551,7 @@ class viewRecordSetAssociateMatrix extends libPictView
 		{
 			tmpState.selected[tmpKey] = true;
 		}
-		const tmpRowElements = this.pict.ContentAssignment.getElement(`#${this.safeKey}_${pColumn}_row_${pValue}`);
+		const tmpRowElements = this.pict.ContentAssignment.getElement(`#${this.safeKey}_${pColumn}_row_${recordElementID(this.pict, pValue)}`);
 		if (tmpRowElements && tmpRowElements.length > 0)
 		{
 			tmpRowElements[0].classList.toggle('is-selected', !!tmpState.selected[tmpKey]);

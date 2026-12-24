@@ -1,6 +1,9 @@
 const libPictProvider = require('pict-provider');
 
-const { isOptedIn, recordText } = require('../RecordSet-Options.js');
+const { isOptedIn, recordScriptText, recordTextTemplate, recordScriptTemplate, textTemplate, addRecordTextTags } = require('../RecordSet-Options.js');
+
+/** An address that is a script. */
+const _SCRIPT_ADDRESS = /^\s*javascript:/i;
 
 const _DEFAULT_CONFIGURATION =
 {
@@ -72,13 +75,18 @@ const _DEFAULT_CONFIGURATION =
  *   {
  *     Entity: 'Author',                              // Meadow entity to fetch (default: the recordset name)
  *     Title: 'Name',                                 // a field name OR a '{~...~}' template
- *     Subtitle: '{~D:Record.City~}, {~D:Record.Country~}',
+ *     Subtitle: '{~RecordText:D:Record.City~}, {~RecordText:D:Record.Country~}',
  *     Image: 'PhotoURL',                             // optional image field/template
  *     Fields: [ { Label: 'Books', Value: 'BookCount' }, ... ],   // labeled values (field OR template)
- *     Template: '<custom markup with {~D:Record.X~}>',          // alternative to Fields (full control)
+ *     Template: '<custom markup with {~RecordText:D:Record.X~}>', // alternative to Fields (full control)
  *     Actions: [ { Label:'View', Icon:'Eye', Route:'#/PSRS/Author/View/{~D:Record.GUIDAuthor~}' },
- *                { Label:'Download', Icon:'Download', URL:'{~D:Record.FileURL~}' } ]   // Route | URL | Handler
+ *                { Label:'Download', Icon:'Download', URL:'FileURL' } ]   // Route | URL | Handler
  *   }
+ *
+ * A field name writes the field as text when the app has RecordSetEscapeText, and as HTML when it has not. A template is written as
+ * it is: {~RecordText:D:…~} in it does as a field name does, and {~D:…~} always writes HTML. In an address (Image, Route, URL) and in
+ * a Handler there is no HTML, so with the option every tag there writes text that cannot end the address or the script. A card that is
+ * opened with { Rich: true } evaluates no tags in a Handler.
  */
 class RecordSetCardManager extends libPictProvider
 {
@@ -99,6 +107,11 @@ class RecordSetCardManager extends libPictProvider
 		if (this.pict && this.pict.CSSMap && (typeof this.pict.CSSMap.addCSS === 'function'))
 		{
 			this.pict.CSSMap.addCSS('PSRS-RecordCard-CSS', this.options.CSS, this.options.CSSPriority);
+		}
+		// An app can have this provider without the rest of the module.
+		if (this.pict && this.pict.MetaTemplate)
+		{
+			addRecordTextTags(this.pict, true);
 		}
 	}
 
@@ -132,26 +145,39 @@ class RecordSetCardManager extends libPictProvider
 		return !!this._cards[pRecordSetName];
 	}
 
-	/** A config value is a field name unless it already contains a template expression. */
-	_valueTemplate(pValue)
+	/**
+	 * A config value is a field name unless it already contains a template expression.
+	 * @param {any} pValue
+	 * @param {string} [pTag] - The tag that writes the field.
+	 * @return {string}
+	 */
+	_valueTemplate(pValue, pTag)
 	{
 		if (pValue == null) { return ''; }
 		const tmpValue = String(pValue);
-		return (tmpValue.indexOf('{~') !== -1) ? tmpValue : `{~D:Record.${tmpValue}~}`;
+		return (tmpValue.indexOf('{~') !== -1) ? tmpValue : `{~${pTag || 'D'}:Record.${tmpValue}~}`;
+	}
+
+	/** The template of an address. It goes into an attribute, so with RecordSetEscapeText every tag in it writes text. */
+	_addressTemplate(pValue)
+	{
+		const tmpTemplate = this._valueTemplate(pValue);
+		return (_SCRIPT_ADDRESS.test(tmpTemplate) ? recordScriptTemplate : recordTextTemplate)(this.pict, tmpTemplate);
 	}
 
 	/** Compile a card config into a pict template string (resolved against the record at render time). */
 	_buildCardTemplate(pConfig)
 	{
+		const tmpTag = isOptedIn(this.pict, 'RecordSetEscapeText') ? 'RecordText:D' : 'D';
 		let tmpHead = '<div class="psrs-card-head">';
 		if (pConfig.Image)
 		{
-			tmpHead += `<div class="psrs-card-img"><img src="${this._valueTemplate(pConfig.Image)}" alt="" /></div>`;
+			tmpHead += `<div class="psrs-card-img"><img src="${this._addressTemplate(pConfig.Image)}" alt="" /></div>`;
 		}
-		tmpHead += `<div><div class="psrs-card-title">${this._valueTemplate(pConfig.Title || `ID${''}`)}</div>`;
+		tmpHead += `<div><div class="psrs-card-title">${this._valueTemplate(pConfig.Title || `ID${''}`, tmpTag)}</div>`;
 		if (pConfig.Subtitle)
 		{
-			tmpHead += `<div class="psrs-card-subtitle">${this._valueTemplate(pConfig.Subtitle)}</div>`;
+			tmpHead += `<div class="psrs-card-subtitle">${this._valueTemplate(pConfig.Subtitle, tmpTag)}</div>`;
 		}
 		tmpHead += '</div></div>';
 
@@ -165,7 +191,7 @@ class RecordSetCardManager extends libPictProvider
 			tmpBody = '<div class="psrs-card-fields">';
 			pConfig.Fields.forEach((pField) =>
 			{
-				tmpBody += `<span class="psrs-card-label">${pField.Label || ''}</span><span class="psrs-card-value">${this._valueTemplate(pField.Value)}</span>`;
+				tmpBody += `<span class="psrs-card-label">${pField.Label || ''}</span><span class="psrs-card-value">${this._valueTemplate(pField.Value, tmpTag)}</span>`;
 			});
 			tmpBody += '</div>';
 		}
@@ -180,15 +206,15 @@ class RecordSetCardManager extends libPictProvider
 				const tmpLabel = `${tmpIcon}<span>${pAction.Label || 'Open'}</span>`;
 				if (pAction.URL)
 				{
-					tmpActions += `<a class="psrs-card-action" href="${this._valueTemplate(pAction.URL)}" target="_blank" rel="noopener" onclick="_Pict.providers.RecordSetCardManager.closeCard()">${tmpLabel}</a>`;
+					tmpActions += `<a class="psrs-card-action" href="${this._addressTemplate(pAction.URL)}" target="_blank" rel="noopener" onclick="_Pict.providers.RecordSetCardManager.closeCard()">${tmpLabel}</a>`;
 				}
 				else if (pAction.Route)
 				{
-					tmpActions += `<a class="psrs-card-action" href="${this._valueTemplate(pAction.Route)}" onclick="_Pict.providers.RecordSetCardManager.closeCard()">${tmpLabel}</a>`;
+					tmpActions += `<a class="psrs-card-action" href="${this._addressTemplate(pAction.Route)}" onclick="_Pict.providers.RecordSetCardManager.closeCard()">${tmpLabel}</a>`;
 				}
 				else if (pAction.Handler)
 				{
-					tmpActions += `<button type="button" class="psrs-card-action" onclick="_Pict.providers.RecordSetCardManager.closeCard(); ${pAction.Handler}">${tmpLabel}</button>`;
+					tmpActions += `<button type="button" class="psrs-card-action" onclick="_Pict.providers.RecordSetCardManager.closeCard(); ${recordScriptTemplate(this.pict, pAction.Handler)}">${tmpLabel}</button>`;
 				}
 			});
 			tmpActions += '</div>';
@@ -204,7 +230,8 @@ class RecordSetCardManager extends libPictProvider
 	 * registered for the recordset.
 	 * @param {String} pRecordSetName
 	 * @param {String|Number} pID
-	 * @param {String} pLabel
+	 * @param {String} pLabel - HTML. The {~RecordCard:~} tag escapes a label that comes from a record when the app has
+	 *   RecordSetEscapeText; a caller of this method does that itself.
 	 * @return {String}
 	 */
 	triggerHTML(pRecordSetName, pID, pLabel)
@@ -217,7 +244,7 @@ class RecordSetCardManager extends libPictProvider
 		const tmpIcon = (typeof this.pict.icon === 'function') ? this.pict.icon('Info', { ariaLabel: 'Preview' }) : '';
 		// The ID goes into a string in the script of an attribute.
 		const tmpSafeID = isOptedIn(this.pict, 'RecordSetEscapeText')
-			? recordText(this.pict, String(pID).replace(/['\\]/g, ''))
+			? recordScriptText(this.pict, pID)
 			: String(pID).replace(/'/g, '');
 		return `<span class="psrs-card-trigger" onclick="event.stopPropagation();_Pict.providers.RecordSetCardManager.openCard('${pRecordSetName}','${tmpSafeID}',this)">`
 			+ `<span class="psrs-card-trigger-label">${tmpLabel}</span><span class="psrs-card-trigger-icon">${tmpIcon}</span></span>`;
@@ -383,6 +410,10 @@ class RecordSetCardManager extends libPictProvider
 		const tmpPopover = this._ensurePopover();
 		if (!tmpPopover) { return; }
 		tmpPopover.innerHTML = tmpHTML;
+		if (isOptedIn(this.pict, 'RecordSetEscapeText'))
+		{
+			this._dropScriptAddresses(tmpPopover, pCard.Config);
+		}
 		if (!tmpRich)
 		{
 			// Drop any field whose value rendered empty so a card never shows a "LABEL: (blank)" row — the
@@ -405,6 +436,21 @@ class RecordSetCardManager extends libPictProvider
 		this._position(tmpPopover, pAnchorElement);
 		tmpPopover.classList.add('is-open');
 		this._bindDismiss();
+	}
+
+	/** Take the address off an action when a record made it a script. An address that the app wrote as a script stays. */
+	_dropScriptAddresses(pPopover, pConfig)
+	{
+		const tmpAddresses = ((pConfig && Array.isArray(pConfig.Actions)) ? pConfig.Actions : []).map((pAction) => pAction.URL || pAction.Route).filter(Boolean);
+		const tmpLinks = pPopover.querySelectorAll('.psrs-card > .psrs-card-actions > a.psrs-card-action');
+		for (let i = 0; i < tmpLinks.length; i++)
+		{
+			// `protocol` is the browser's own reading of the address, which skips blanks and line ends in "javascript:".
+			if ((tmpLinks[i].protocol === 'javascript:') && !_SCRIPT_ADDRESS.test(tmpAddresses[i]))
+			{
+				tmpLinks[i].removeAttribute('href');
+			}
+		}
 	}
 
 	// --- Rich card body (all columns + audit stripe) + the audit/copy actions ---
@@ -519,11 +565,11 @@ class RecordSetCardManager extends libPictProvider
 		const tmpLabel = `${tmpIcon}<span>${this._escapeHTML(pAction.Label || 'Open')}</span>`;
 		if (pAction.URL)
 		{
-			return `<a class="psrs-card-action" href="${this._escapeAttribute(this._resolveText(pAction.URL, pRecord))}" target="_blank" rel="noopener" onclick="_Pict.providers.RecordSetCardManager.closeCard()">${tmpLabel}</a>`;
+			return `<a class="psrs-card-action" href="${this._resolveAddress(pAction.URL, pRecord)}" target="_blank" rel="noopener" onclick="_Pict.providers.RecordSetCardManager.closeCard()">${tmpLabel}</a>`;
 		}
 		if (pAction.Route)
 		{
-			return `<a class="psrs-card-action" href="${this._escapeAttribute(this._resolveText(pAction.Route, pRecord))}" onclick="_Pict.providers.RecordSetCardManager.closeCard()">${tmpLabel}</a>`;
+			return `<a class="psrs-card-action" href="${this._resolveAddress(pAction.Route, pRecord)}" onclick="_Pict.providers.RecordSetCardManager.closeCard()">${tmpLabel}</a>`;
 		}
 		if (pAction.Handler)
 		{
@@ -535,8 +581,16 @@ class RecordSetCardManager extends libPictProvider
 	/** Resolve a field-name-or-template config value against a record into a plain string. */
 	_resolveText(pValue, pRecord)
 	{
-		try { return this.pict.parseTemplate(this._valueTemplate(pValue), pRecord); }
+		try { return this.pict.parseTemplate(textTemplate(this.pict, this._valueTemplate(pValue)), pRecord); }
 		catch (pError) { return ''; }
+	}
+
+	/** The address of an action the same way, for its attribute. */
+	_resolveAddress(pValue, pRecord)
+	{
+		// What holds no tag is the name of a field, and no script, so this looks at the template that comes of it.
+		const tmpTemplate = isOptedIn(this.pict, 'RecordSetEscapeText') ? this._valueTemplate(pValue) : '';
+		return this._escapeAttribute(this._resolveText(_SCRIPT_ADDRESS.test(tmpTemplate) ? recordScriptTemplate(this.pict, tmpTemplate) : pValue, pRecord));
 	}
 
 	_deriveTitle(pRecord, pCard)

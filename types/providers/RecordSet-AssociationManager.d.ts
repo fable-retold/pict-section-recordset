@@ -127,6 +127,8 @@ declare class PictRecordSetAssociationManager extends libPictProvider {
      * Label, Template}` spec the picker's EntityTags uses, so the editor's current-associations list shows
      * the same disambiguation chips as the add picker.
      *
+     * They hold what the record says. Whoever draws them makes that safe, as the editor does for an app with RecordSetEscapeText.
+     *
      * @param {Array<string|Record<string, any>>} pChipFields
      * @param {Record<string, any>} pRecord
      * @return {Array<any>}

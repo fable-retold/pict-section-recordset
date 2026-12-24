@@ -89,7 +89,7 @@ These options change how the module behaves. Each one is off until you set it to
 |---|---|---|
 | [`RecordSetRejectRefusedWrites`](#refused-writes) | the app or a record set | A save, create or delete that the API refuses counts as failed. The page stays as it is and says why. |
 | [`RecordSetReadFreshRecord`](#fresh-records) | the app or a record set | The record page reads the record from the server every time it opens, and what you type stays on the page until you save it. |
-| [`RecordSetEscapeText`](#text-as-text) | the app | Text from a record is shown as text, so markup in it is not drawn. |
+| [`RecordSetEscapeText`](#text-as-text) | the app | Text from a record is shown as text, so markup in it is not drawn and a script in it does not run. |
 | [`RecordSetSkipRouteResolveOnAdd`](#opening-an-app-at-a-link) | the app | The app decides when the address it was opened at is shown, for example after a sign-in. |
 | [`RecordSetReadSuppressEditButton`](#record-page-buttons) | the app or a record set | The record page has no **Edit** button. |
 | [`RecordSetReadSuppressDeleteButton`](#record-page-buttons) | the app or a record set | The record page has no **Delete** button. |
@@ -149,21 +149,71 @@ With a record provider of your own, the page takes a copy (as JSON) of what your
 
 *`RecordSetEscapeText`, for the app. Off by default.*
 
-When it is off, what a record says is written into the page as HTML. Markup in it is drawn, `&amp;` reads as `&`, and a value such as `<img src=x onerror="…">` runs in the browser of whoever opens the page.
+When it is off, what a record says is written into the page as HTML. Markup in it is drawn, `&amp;` reads as `&`, and a value such as `<img src=x onerror="…">` runs in the browser of whoever opens the page. The same goes for what a link says about its filters.
 
-When it is on, these show the text as it is stored:
+When it is on, the pages of this module show the text as it is stored:
 
 - List and dashboard cells without a template of their own, including computed columns and the names of linked records.
 - The heading of the record page, and the GUID and the users' names in its **Details**.
-- The names, chips and values on the association tab.
-- The choices of a filter that lists a column's values, and the names in a filter on a linked user.
+- The keys in a JSON column.
+- The names, chips and values on the association tab, and the chips in its search box.
+- The tables of the bulk delete, associate, matrix and unlink screens, and the names of the records that **Reassign & delete** replaces.
+- Filters: the values to choose from, the linked records that are found and chosen, the text in a box, and the names of saved filters.
+- The rows of a filter that has the picker as its input. The column in the `EntityTag` of its `PictForm` is a part of the name there, instead of a badge. The names of that column and of the `TextField` next to it cannot hold `(`, `[`, `.` or `:`, because these have a meaning of their own in a template.
+- A column that a user pins to the rows of a search box with [field decoration](#field-decoration-picker-row-disambiguation).
+- The addresses on a preview card, and the parts of it that are given as the name of a field.
 - A record's GUID in the address of a link to it.
 
-The Basic and Tab record pages also leave out the HTML comment that holds the page's data, because a record's text can end a comment.
+An ID or a key also reaches the script of a button as it is stored, and cannot end that script. The Basic and Tab record pages leave out the HTML comment that holds the page's data, because a record's text can end a comment. A link on a preview card has no address when that would be a script (`javascript:`), unless the `Route` or `URL` that you gave the card starts with `javascript:`.
 
-It does not reach templates of your own, registered preview cards, or the tables of the bulk delete, associate, matrix and unlink screens. In a template of your own, write `{~RecordText:D:Record.Payload.Title~}` in place of `{~D:Record.Payload.Title~}`: it does the same for any tag, and follows the option. A `DisplayTitle` that you set in `onBeforeRenderRead()` is written as you give it. The one you receive there is already escaped.
+Set the option before the app starts. Preview cards, computed columns and some of the pages read it only once, when they are made.
 
-If your records hold markup that should be drawn, give those columns a `ValueTemplate`, or leave this option off.
+If your records hold markup that should be drawn, or your code puts some into them (for example in `onBeforeRenderList()`), leave this option off, or give those columns a `ValueTemplate` with `{~D:…~}`. The list and the dashboard then draw it. The other places above, such as the bulk delete screen, the association tab and the heading of the record page, still show it as text.
+
+#### Templates of your own
+
+A template of your own is written as it is, because its markup is yours. What its tags write is markup as well, until you put `RecordText:` in front of a tag and leave the rest as it is: `{~D:Record.Payload.Title~}` becomes `{~RecordText:D:Record.Payload.Title~}`. That works for every tag that writes a value, and it follows the option. Do it in:
+
+- The `ValueTemplate` of a column, and the `Template` of a column on one of the association screens.
+- `RecordSetListExtraColumnRowTemplate`, and the templates of a link that you add to the rows. `pict.PictSectionRecordSet.addRecordLinkTemplate()` takes the hashes of two registered templates, one for the name and one for the address, so change the tags in those.
+- The parts of a preview card that hold a `{~…~}` tag. Cards are in `RecordCards` in the pict settings, or are added with `registerCard()` of the `RecordSetCardManager` provider. On a card that is opened with `{ Rich: true }`, the `Title` and the `Subtitle` are text as a whole. `RecordText:` does no harm in them, but in a template that they use, it makes `Salt & Pepper` read `Salt &amp; Pepper`.
+- A template of this module that you replaced. Some of the module's own are different when the option is on. To see one, leave yours out, open its page with the option on, and print `pict.TemplateProvider.getTemplate('PRSP-…')`. Then write yours the same way. For the script in an attribute they have two more tags: `RecordScriptText:` writes the inside of a text, for a place between quotes, and `RecordScriptArgument:` writes a number, or a text with its quotes.
+- A template that is used inside one of these, with `{~T:…~}`, `{~TS:…~}` or `{[AppData.…]}`. Do not use a column of a record that way: `{[Record.Note]}` makes a template of its text, with its markup and its tags.
+
+Leave `{~ProcessCell:…~}` and `{~RecordCard:…~}` as they are: they follow the option by themselves. Leave the `TextTemplate` of a picker as it is too. A picker escapes the name by itself, so with `RecordText:` in it, `Salt & Pepper` can read `Salt &amp; Pepper`.
+
+In some places there is nothing to change. Every `{~…~}` tag writes text there when the option is on, whatever the template says:
+
+- The addresses on a preview card (`Image`, `Route` and `URL`) and the script in its `Handler`. On a card that is opened with `{ Rich: true }`, no tag in a `Handler` is evaluated.
+- The `ExternalRecordDisplayTemplate` of a filter, because a link brings the names of the chosen records along.
+- The chips of `ChipFields`. They are text as a whole, so markup in the `Label` or the `Template` of a chip is shown as text too.
+
+There, a tag that writes markup, such as `{~RecordCard:…~}`, `{~I:…~}` or `{~T:…~}`, shows that markup as text. If one of these uses another template, leave the tags in that one as they are too, or `Salt & Pepper` can read `Salt &amp; Pepper`. In the script of a `Handler`, a tag gives a number or the inside of a text, so write the quotes around a text yourself: `openBook('{~D:Record.GUIDBook~}', {~D:Record.IDBook~})`.
+
+In two places `RecordText:` is not enough:
+
+- A script in an attribute, such as `onclick="openBook('…')"`. The browser undoes the escaping before it runs the script. Put the value in an attribute of its own and let the script read it: `<button data-guid="{~RecordText:D:Record.Payload.GUIDBook~}" onclick="openBook(this.dataset.guid)">`.
+- An address that comes from a record as a whole, such as `<a href="{~RecordText:D:Record.Payload.Website~}">`. It can be a script too, so check that it starts with `https://` before you write it, for example in `onBeforeRenderList()`. The list and the dashboard each have one, and the rows are at `pRecordListData.Records.Records`.
+
+A `DisplayTitle` that you set in `onBeforeRenderRead()` is written as you give it. The one you receive there is already escaped.
+
+An entity picker of your own, made with `createEntityPicker()` of [pict-section-picker](https://github.com/fable-retold/pict-section-picker), draws its chips (`EntityTag`, `EntityTags`) and pinned columns as HTML. Pass its configuration through `pict.PictSectionRecordSet.applyRecordText(config)` first, and they follow the option. A configuration with a `MapRecord` of its own is left as it is, so your `MapRecord` has to escape the `Tag` and `Tags` it returns, for example with `pict.parseTemplate('{~RecordText:D:Record.Country~}', pRecord)`. With `AllowFieldDecoration: true`, the columns that a user pins are read from the `Record` it returns, so return a copy with its texts escaped there as well. `OnChange` then gets that copy.
+
+#### Links with filters
+
+The address of a list holds its filters, and a filter there brings its own label, templates and input. Anybody can write such a link. When the option is off, all of it is used as the link says. When it is on:
+
+- The values to look for stay as they are, and a template in one of them is not evaluated. The same goes for what a user types. A filter view of your own has to keep them under `Value`, `Values`, `StringArrayValue`, `SelectedValues`, `SearchInputValue` or `Options`.
+- Templates, the input for a value, the labels of the choices and the address that a search goes to are those of the filter in your app that has the same `FilterKey` and `ClauseKey`.
+- Every other text, such as the label, loses `<`, `>`, `&`, `{`, `}`, `\`, line breaks, backticks and quotes, so `Author's` becomes `Authors`, unless one of your filters has the same text in the same setting. Texts that are not labels also lose `(`, `)` and `^`.
+- A filter that your app does not have still applies.
+- `/PSRS/:RecordSet/LoadDynamic/:Entity` only loads a record set when both names consist of letters, digits, spaces, `.`, `-` and `_`.
+
+The filters in your configuration stay as they are: a label keeps its markup, and a template in a value is evaluated. A filter that only your code adds, while the app runs, is treated like one from a link: a template in its value is not evaluated, so give it the value itself. When the page is opened again from its address, that filter also loses its markup and its templates.
+
+#### Forms of your own
+
+[pict-section-form](https://github.com/fable-retold/pict-section-form) draws the fields of a form from a manifest of your own, and this option does not change it. Most of its input types show a value as text. `HTML`, `Markdown`, `RichText`, `Diagram`, `Templated`, `TemplatedEntityLookup`, `DisplayOnly`, `Chart` and the layers and panels of a `Visualization` write it as HTML, `Link` makes it an address, and a `Picker` writes the column in its `EntityTag` as HTML. Use them only for columns whose text you trust. The templates of `Templated`, `TemplatedEntityLookup` and `Visualization` can write text with `{~RecordText:…~}`.
 
 ### Opening an app at a link
 
@@ -201,6 +251,23 @@ Two things that threw an error now work:
 
 - Once a list had been shown, its columns could not be written as JSON ("Converting circular structure to JSON"), and neither could the configuration or the manifest they come from. When the columns were given as objects, a record page opened from the list stayed blank. With `LogNoisiness` above 0, every list ended in that error; now it writes its data to the log.
 - The `{~ProcessCell:~}` tag threw an error in a template that was parsed without a callback. It now returns the value.
+
+### What 1.28.1 changes
+
+`RecordSetEscapeText` now covers the whole module. In 1.28.0 it did not reach these places, which still took a text as HTML or as part of a script:
+
+- The chips and pinned columns of the search boxes, the preview cards, and the bulk delete, associate, matrix and unlink screens.
+- The keys in a JSON column, the text in the boxes of the filters, and the names of saved filters.
+- The filters in a link, and the name of a record set in one.
+
+If your app has the option on already, some of its own settings work differently now:
+
+- `ExternalRecordDisplayTemplate` writes text, and so do the tags in an address or a script on a preview card.
+- The column in the `EntityTag` of a filter with the picker is a part of the name instead of a badge.
+- Markup in the `Label` or the `Template` of a chip shows as text in the search boxes too.
+- A template in the value of a filter that your code adds is not evaluated. When the page is opened again from its address, that filter also loses its markup and its templates.
+
+Without the option nothing changes.
 
 ## Associations (joined-entity management)
 

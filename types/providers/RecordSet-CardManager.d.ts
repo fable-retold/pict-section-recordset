@@ -10,13 +10,18 @@ export = RecordSetCardManager;
  *   {
  *     Entity: 'Author',                              // Meadow entity to fetch (default: the recordset name)
  *     Title: 'Name',                                 // a field name OR a '{~...~}' template
- *     Subtitle: '{~D:Record.City~}, {~D:Record.Country~}',
+ *     Subtitle: '{~RecordText:D:Record.City~}, {~RecordText:D:Record.Country~}',
  *     Image: 'PhotoURL',                             // optional image field/template
  *     Fields: [ { Label: 'Books', Value: 'BookCount' }, ... ],   // labeled values (field OR template)
- *     Template: '<custom markup with {~D:Record.X~}>',          // alternative to Fields (full control)
+ *     Template: '<custom markup with {~RecordText:D:Record.X~}>', // alternative to Fields (full control)
  *     Actions: [ { Label:'View', Icon:'Eye', Route:'#/PSRS/Author/View/{~D:Record.GUIDAuthor~}' },
- *                { Label:'Download', Icon:'Download', URL:'{~D:Record.FileURL~}' } ]   // Route | URL | Handler
+ *                { Label:'Download', Icon:'Download', URL:'FileURL' } ]   // Route | URL | Handler
  *   }
+ *
+ * A field name writes the field as text when the app has RecordSetEscapeText, and as HTML when it has not. A template is written as
+ * it is: {~RecordText:D:…~} in it does as a field name does, and {~D:…~} always writes HTML. In an address (Image, Route, URL) and in
+ * a Handler there is no HTML, so with the option every tag there writes text that cannot end the address or the script. A card that is
+ * opened with { Rich: true } evaluates no tags in a Handler.
  */
 declare class RecordSetCardManager extends libPictProvider {
     constructor(pFable: any, pOptions: any, pServiceHash: any);
@@ -32,8 +37,15 @@ declare class RecordSetCardManager extends libPictProvider {
      */
     registerCard(pRecordSetName: string, pCardConfig: any): void;
     hasCard(pRecordSetName: any): boolean;
-    /** A config value is a field name unless it already contains a template expression. */
-    _valueTemplate(pValue: any): string;
+    /**
+     * A config value is a field name unless it already contains a template expression.
+     * @param {any} pValue
+     * @param {string} [pTag] - The tag that writes the field.
+     * @return {string}
+     */
+    _valueTemplate(pValue: any, pTag?: string): string;
+    /** The template of an address. It goes into an attribute, so with RecordSetEscapeText every tag in it writes text. */
+    _addressTemplate(pValue: any): any;
     /** Compile a card config into a pict template string (resolved against the record at render time). */
     _buildCardTemplate(pConfig: any): string;
     /**
@@ -41,7 +53,8 @@ declare class RecordSetCardManager extends libPictProvider {
      * registered for the recordset.
      * @param {String} pRecordSetName
      * @param {String|Number} pID
-     * @param {String} pLabel
+     * @param {String} pLabel - HTML. The {~RecordCard:~} tag escapes a label that comes from a record when the app has
+     *   RecordSetEscapeText; a caller of this method does that itself.
      * @return {String}
      */
     triggerHTML(pRecordSetName: string, pID: string | number, pLabel: string): string;
@@ -84,6 +97,8 @@ declare class RecordSetCardManager extends libPictProvider {
         Key: any;
         Options: any;
     };
+    /** Take the address off an action when a record made it a script. An address that the app wrote as a script stays. */
+    _dropScriptAddresses(pPopover: any, pConfig: any): void;
     /** Build the dynamic card HTML: head + all meaningful columns + (when on) the audit stripe + actions. */
     _buildRichCardHTML(pCard: any, pRecord: any, pOptions: any): string;
     /** Every real data column (skipping id/guid — surfaced via copy buttons — audit, nulls + objects). */
@@ -99,6 +114,8 @@ declare class RecordSetCardManager extends libPictProvider {
     _actionHTML(pAction: any, pRecord: any): string;
     /** Resolve a field-name-or-template config value against a record into a plain string. */
     _resolveText(pValue: any, pRecord: any): any;
+    /** The address of an action the same way, for its attribute. */
+    _resolveAddress(pValue: any, pRecord: any): string;
     _deriveTitle(pRecord: any, pCard: any): any;
     /** `MaterialCode` → `Material Code`, `mix_id` → `mix id`. */
     _humanizeLabel(pKey: any): string;

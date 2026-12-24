@@ -1,5 +1,7 @@
 const libPictView = require('pict-view');
 
+const { isOptedIn, recordTemplates, textTemplate } = require('../../RecordSet-Options.js');
+
 /** @type {Record<string, any>} */
 const _DEFAULT_CONFIGURATION_SUBSET_Filter =
 {
@@ -133,11 +135,22 @@ const _DEFAULT_CONFIGURATION_SUBSET_Filter =
 	],
 };
 
+/**
+ * What the templates of the filters write of a record, here and in the ones that extend this one, and what they have in its place
+ * for an app with RecordSetEscapeText. The second is the ID of a linked record, in the script of a button.
+ */
+const _RECORD_TEXT =
+[
+	[ '{~DJ:Record~}', '{~RecordText:DJ:Record~}' ],
+	[ '{~DVBK:Record.Data:Record.Payload.ExternalFilterTableLookupColumn~}', '{~RecordScriptArgument:DVBK:Record.Data:Record.Payload.ExternalFilterTableLookupColumn~}' ],
+];
+
 class ViewRecordSetSUBSETFilterBase extends libPictView
 {
 	constructor(pFable, pOptions, pServiceHash)
 	{
 		let tmpOptions = Object.assign({}, _DEFAULT_CONFIGURATION_SUBSET_Filter, pOptions);
+		tmpOptions.Templates = recordTemplates(pFable, tmpOptions.Templates, _RECORD_TEXT);
 		super(pFable, tmpOptions, pServiceHash);
 	}
 
@@ -148,6 +161,16 @@ class ViewRecordSetSUBSETFilterBase extends libPictView
 	 */
 	prepareRecord(pRecord)
 	{
+		if (pRecord.PictForm?.EntityTag && isOptedIn(this.pict, 'RecordSetEscapeText'))
+		{
+			// The picker writes this column as HTML, and a form field has no way to tell it otherwise. As a part of the label it is text.
+			const tmpForm = Object.assign({}, pRecord.PictForm);
+			const tmpLabel = tmpForm.TextTemplate || (this.options.EntityInputType && pRecord.EntityListEntryTemplate) || `{~D:Record.${ tmpForm.TextField || 'Name' }~}`;
+			const tmpParts = [ `{~D:Record.${ tmpForm.EntityTag }~}`, textTemplate(this.pict, tmpLabel) ];
+			tmpForm.TextTemplate = (tmpForm.EntityTagLast ? tmpParts.reverse() : tmpParts).join(' ');
+			delete tmpForm.EntityTag;
+			pRecord.PictForm = tmpForm;
+		}
 		pRecord.ClauseValueAddress = pRecord.ClauseAddress + '.Value';
 		pRecord.ClauseValuesAddress = pRecord.ClauseAddress + '.Values';
 

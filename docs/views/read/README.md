@@ -141,7 +141,7 @@ These are off by default. The [README](https://github.com/fable-retold/pict-sect
 | `RecordSetReadFreshRecord` | The page reads the record from the server every time it opens, and the form works on a copy of it. |
 | `RecordSetReadSuppressEditButton` | The page has no Edit button. The Edit route still opens the form. |
 | `RecordSetReadSuppressDeleteButton` | The page has no Delete button. |
-| `RecordSetEscapeText` (for the whole app) | The heading shows the record's name as text. A `DisplayTitle` you set in `onBeforeRenderRead()` is written as HTML either way. |
+| `RecordSetEscapeText` (for the whole app) | The heading shows the record's name as text. The keys in a JSON column, and the GUID and the users' names in **Details**, are text too. A `DisplayTitle` you set in `onBeforeRenderRead()` is written as HTML either way. |
 
 ## Lifecycle Hooks
 

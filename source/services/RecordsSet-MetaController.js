@@ -38,7 +38,7 @@ const _DEFAULT_CONFIGURATION =
 
 const libFormsTemplateProvider = require('pict-section-form').PictFormTemplateProvider;
 
-const { isOptedIn, recordText } = require('../RecordSet-Options.js');
+const { isOptedIn, recordText, recordFieldText, textTemplate, addRecordTextTags } = require('../RecordSet-Options.js');
 
 class RecordSetMetacontroller extends libFableServiceProviderBase
 {
@@ -85,12 +85,7 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 		//FIXME: this duplicates a behavior in pict-section-form - figure out how we want this coupled dependency to work.
 		this.fable.addProviderSingleton('PictFormSectionDefaultTemplateProvider', libFormsTemplateProvider.default_configuration, libFormsTemplateProvider);
 
-		// What another tag writes, for a place in a page's markup: {~RecordText:D:Record.Title~} is {~D:Record.Title~}, escaped for
-		// an app with RecordSetEscapeText.
-		this.pict.MetaTemplate.addPatternBoth('{~RecordText:', '~}', (pHash, pData, pContextArray, pScope, pState) =>
-			recordText(this.pict, this.pict.parseTemplate(`{~${ pHash }~}`, pData, null, pContextArray, pScope, pState)),
-		(pHash, pData, fCallback, pContextArray, pScope, pState) =>
-			this.pict.parseTemplate(`{~${ pHash }~}`, pData, (pError, pText) => fCallback(pError, recordText(this.pict, pText)), pContextArray, pScope, pState));
+		addRecordTextTags(this.pict);
 
 		// The cell of a column with no template of its own. What the record says is markup, unless the app has RecordSetEscapeText.
 		this.pict.MetaTemplate.addPatternBoth('{~ProcessCell:', '~}', (pHash, pData) =>
@@ -515,6 +510,14 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 		const tmpEntity = pRoutePayload.data.Entity ? pRoutePayload.data.Entity : tmpRecordSet;
 		const tmpDefaultFilter = pRoutePayload.data.DefaultFilter ? pRoutePayload.data.DefaultFilter : '';
 
+		// An address can come from anybody, and the pages write these two names into their markup and scripts. A build with Babel writes a
+		// pattern of all letters and digits out in full, which takes 10 kB, unless it is made here.
+		if (isOptedIn(this.pict, 'RecordSetEscapeText') && [ tmpRecordSet, tmpEntity ].some((pName) => !new RegExp('^[\\p{L}\\p{N}_ .-]+$', 'u').test(pName)))
+		{
+			this.log.warn('RecordSet MetaController did not load the record set in the address: with RecordSetEscapeText its name and its entity can have letters, digits, spaces, dots, "-" and "_" only.');
+			return false;
+		}
+
 		return this.loadRecordSetDynamically(tmpRecordSet, tmpEntity, tmpDefaultFilter);
 	}
 
@@ -824,6 +827,60 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 		{
 			pConfig.AllowFieldDecoration = true;
 			pConfig.DecorationIgnoreFields = tmpDecoration.IgnoreFields;
+		}
+		return pConfig;
+	}
+
+	/**
+	 * Have an entity picker show what a record says as text, for an app with RecordSetEscapeText. Every config that this module makes
+	 * for one goes through here.
+	 *
+	 * pict-section-picker escapes the name of an option itself, and draws the chips next to it as markup: its tags, and the columns a
+	 * person pins with the button that FieldDecoration adds. So it gets options whose tags are escaped already, and with them a copy
+	 * of the record to take those columns from.
+	 *
+	 * @param {Record<string, any>} pConfig - A config for createEntityPicker, complete.
+	 * @return {Record<string, any>} The same config.
+	 */
+	applyRecordText(pConfig)
+	{
+		// With a MapRecord of its own, an app decides what an option says.
+		if (!pConfig || (typeof pConfig.MapRecord === 'function') || !isOptedIn(this.pict, 'RecordSetEscapeText'))
+		{
+			return pConfig;
+		}
+		const fIsMissing = (pValue) => (pValue === undefined) || (pValue === null) || (pValue === '');
+		const tmpOwnRecords = new WeakMap();
+		pConfig.MapRecord = (pRecord) =>
+		{
+			let tmpText = pConfig.TextTemplate ? this.pict.parseTemplate(textTemplate(this.pict, pConfig.TextTemplate), pRecord) : pRecord[pConfig.TextField || 'Name'];
+			if (pConfig.JoinEntity && !fIsMissing(pRecord.JoinName))
+			{
+				const tmpNames = [ pRecord.JoinName, fIsMissing(tmpText) ? '' : tmpText ];
+				tmpText = ((pConfig.JoinEntityFirst === false) ? tmpNames.reverse() : tmpNames).join((typeof pConfig.JoinSeparator === 'string') ? pConfig.JoinSeparator : ' - ');
+			}
+			/** @type {Record<string, any>} */
+			const tmpOption = { Value: pRecord[pConfig.ValueField || `ID${ pConfig.Entity }`], Text: tmpText, Record: pRecord };
+			if (pConfig.EntityTag)
+			{
+				tmpOption.Tag = recordFieldText(this.pict, pRecord[pConfig.EntityTag]);
+			}
+			if (Array.isArray(pConfig.EntityTags) && (pConfig.EntityTags.length > 0))
+			{
+				tmpOption.Tags = this.pict.providers.RecordSetAssociationManager.composeChips(pConfig.EntityTags, pRecord).map((pChip) => recordText(this.pict, pChip));
+			}
+			if (pConfig.AllowFieldDecoration)
+			{
+				tmpOption.Record = Object.fromEntries(Object.entries(pRecord).map(([ pField, pValue ]) => [ pField, recordFieldText(this.pict, pValue) ]));
+				tmpOwnRecords.set(tmpOption.Record, pRecord);
+			}
+			return tmpOption;
+		};
+		// The copy is for the page only. A handler gets the record itself.
+		const fOnChange = pConfig.OnChange;
+		if (typeof fOnChange === 'function')
+		{
+			pConfig.OnChange = (pValue, pOption) => fOnChange(pValue, tmpOwnRecords.has(pOption?.Record) ? Object.assign({}, pOption, { Record: tmpOwnRecords.get(pOption.Record) }) : pOption);
 		}
 		return pConfig;
 	}

@@ -84,8 +84,8 @@ suite
 		{
 			_Manager.pict.settings.RecordSetEscapeText = true;
 			_Manager.registerCard('Author', _AuthorCard);
-			// Each of these would end the string, the script or the attribute the ID is written into.
-			const IDS = [ `7',alert(1),'`, `7&#39;,alert(1),&#39;`, `7\\`, `7" onmouseover="alert(1)`, '7"><img src=x onerror=alert(1)>' ];
+			// Each of these would end the string, the script or the attribute the ID is written into, or change on the way.
+			const IDS = [ `7',alert(1),'`, `7&#39;,alert(1),&#39;`, `7\\`, `7" onmouseover="alert(1)`, '7"><img src=x onerror=alert(1)>', `O'Brien & "Søn"`, '7\n8\u2028' ];
 			for (const tmpID of IDS)
 			{
 				document.body.innerHTML = _Manager.triggerHTML('Author', tmpID, 'Ursula');
@@ -99,8 +99,23 @@ suite
 				new Function('event', '_Pict', 'alert', tmpTrigger.getAttribute('onclick'))
 					.call(tmpTrigger, { stopPropagation: () => {} }, tmpPict, (pText) => tmpAlerts.push(pText));
 				Expect(tmpAlerts).to.deep.equal([], tmpID);
-				Expect(tmpOpened).to.deep.equal([ [ 'Author', tmpID.replace(/['\\]/g, ''), tmpTrigger ] ], tmpID);
+				Expect(tmpOpened).to.deep.equal([ [ 'Author', tmpID, tmpTrigger ] ], tmpID);
 			}
+		});
+
+		test('a tag of the app\'s own that has the name of one of the module\'s stays', () =>
+		{
+			const tmpPict = new libPict();
+			for (const tmpTag of [ 'RecordText', 'RecordScriptText', 'RecordScriptArgument' ])
+			{
+				tmpPict.MetaTemplate.addPatternBoth(`{~${ tmpTag }:`, '~}', () => 'OWN', (pHash, pData, fCallback) => fCallback(null, 'OWN'));
+			}
+			const tmpManager = tmpPict.addProvider('RecordSetCardManager', {}, libCardManager);
+			Expect(tmpPict.parseTemplate('{~RecordText:D:Record.Name~} {~RecordScriptText:D:Record.Name~} {~RecordScriptArgument:D:Record.Name~}', _AuthorRecord)).to.equal('OWN OWN OWN');
+			Expect(tmpManager._resolveText('{~RecordText:D:Record.Name~}', _AuthorRecord)).to.equal('OWN');
+
+			// Without one, the module's own are there.
+			Expect(_Pict.parseTemplate('{~RecordText:D:Record.Name~}', _AuthorRecord)).to.equal(_AuthorRecord.Name);
 		});
 
 		test('triggerHTML degrades to a plain label when no card is registered', () =>
@@ -211,6 +226,26 @@ suite
 			Expect(tmpHTML).to.contain('Ursula K. Le Guin', 'the registered Title still resolves');
 			Expect(tmpHTML).to.contain('#/PSRS/Author/View/GUID-7', 'the registered View action still resolves');
 			Expect(tmpHTML).to.contain('Nationality', 'the rich body adds the record\'s other columns');
+		});
+
+		test('an app that replaced _resolveText() is given the address of an action as it wrote it, with RecordSetEscapeText and without', () =>
+		{
+			_Manager.registerCard('Author', { Title: 'Name', Actions: [ { Label: 'Site', URL: 'Website' }, { Label: 'View', Route: '#/{~D:Record.GUIDAuthor~}' } ] });
+			_Manager.setAuditEnabled(false);
+			/** @type {Array<any>} */
+			const tmpGiven = [];
+			_Manager._resolveText = (pValue) =>
+			{
+				tmpGiven.push(pValue);
+				return 'own';
+			};
+			for (const tmpEscaped of [ false, true ])
+			{
+				_Pict.settings.RecordSetEscapeText = tmpEscaped;
+				tmpGiven.length = 0;
+				Expect(_Manager._buildRichCardHTML(_Manager._cards.Author, _AuthorRecord, { Rich: true })).to.contain('href="own"');
+				Expect(tmpGiven).to.deep.equal([ 'Name', 'Website', '#/{~D:Record.GUIDAuthor~}' ]);
+			}
 		});
 	}
 );

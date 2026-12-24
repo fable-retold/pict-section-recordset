@@ -1,13 +1,5 @@
 const ViewRecordSetSUBSETFilterBase = require('./RecordSet-Filter-Base');
-const { isOptedIn } = require('../../RecordSet-Options.js');
-
-// The two templates the MeadowEndpoints provider gives a clause for the name of a record, and what stands in for them in an app
-// with RecordSetEscapeText. An app's own template is written as it is.
-const ESCAPED_DISPLAY_TEMPLATES =
-{
-	'{~D:Record.Name~}': '{~RecordText:D:Record.Name~}',
-	'{~D:Record.Data.NameFirst~} {~D:Record.Data.NameLast~}': '{~RecordText:D:Record.Data.NameFirst~} {~RecordText:D:Record.Data.NameLast~}',
-};
+const { isOptedIn, recordFieldText, recordFilterText, recordTextTemplate, textTemplate } = require('../../RecordSet-Options.js');
 
 /**
  * Shared base for the four entity-reference filter types — Internal/External join × single/list.
@@ -151,7 +143,9 @@ class ViewRecordSetSUBSETFilterEntityReferenceBase extends ViewRecordSetSUBSETFi
 				const tmpVals = (tmpProvider._scopeDistinctCache || {})[pClause.FilterByColumn];
 				if (Array.isArray(tmpVals) && tmpVals.length > 0)
 				{
-					return `FBL~${pClause.FilterByColumn}~INN~${tmpVals.join(',')}`;
+					// In a filter a value ends at a ~, so one with a ~ in it cannot be asked for.
+					const tmpUsable = isOptedIn(this.pict, 'RecordSetEscapeText') ? tmpVals.filter((pValue) => !String(pValue).includes('~')) : tmpVals;
+					return `FBL~${pClause.FilterByColumn}~INN~${tmpUsable.map((pValue) => recordFilterText(this.pict, pValue)).join(',')}`;
 				}
 			}
 		}
@@ -192,7 +186,7 @@ class ViewRecordSetSUBSETFilterEntityReferenceBase extends ViewRecordSetSUBSETFi
 				|| pRecord.ExternalFilterByColumns || (pRecord.ExternalFilterByColumn ? [ pRecord.ExternalFilterByColumn ] : [ 'Name' ]);
 			// Composed, disambiguated option/chip label (the entity's "list entry" template); falls back to a
 			// single display field when unset.
-			pRecord.ClauseDescriptor.PictForm.TextTemplate = pRecord.ClauseDescriptor.PictForm.TextTemplate || pRecord.EntityListEntryTemplate;
+			pRecord.ClauseDescriptor.PictForm.TextTemplate = textTemplate(this.pict, pRecord.ClauseDescriptor.PictForm.TextTemplate || pRecord.EntityListEntryTemplate);
 			pRecord.ClauseDescriptor.PictForm.ValueArrayAddress = pRecord.ClauseValuesAddress;
 			pRecord.ClauseDescriptor.PictForm.GetContextScopeFilter = () => this.getContextScopeFilter(this.getInformaryScopedValue(pRecord.ClauseAddress) || pRecord);
 			// JoinEntity compound display (host opt-in on the clause): show each searched row joined to a
@@ -226,10 +220,15 @@ class ViewRecordSetSUBSETFilterEntityReferenceBase extends ViewRecordSetSUBSETFi
 		}
 		if (!pRecord.SearchResults) { pRecord.SearchResults = []; }
 		if (!pRecord.SelectedValues) { pRecord.SelectedValues = []; }
-		if (isOptedIn(this.pict, 'RecordSetEscapeText') && (pRecord.ExternalRecordDisplayTemplate in ESCAPED_DISPLAY_TEMPLATES))
+		if (pRecord.SearchInputValue)
 		{
-			// Here and not where a clause is made, so that a filter saved before the option was set is covered too.
-			pRecord.ExternalRecordDisplayTemplate = ESCAPED_DISPLAY_TEMPLATES[pRecord.ExternalRecordDisplayTemplate];
+			pRecord.SearchInputValue = recordFieldText(this.pict, pRecord.SearchInputValue);
+		}
+		if (pRecord.ExternalRecordDisplayTemplate)
+		{
+			// Here and not where a clause is made, so that a filter saved before the option was set is covered too. The chosen records come
+			// with the link, so a template of the app's own writes them as text as well.
+			pRecord.ExternalRecordDisplayTemplate = recordTextTemplate(this.pict, pRecord.ExternalRecordDisplayTemplate);
 		}
 	}
 

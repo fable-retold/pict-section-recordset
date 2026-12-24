@@ -147,6 +147,18 @@ declare class RecordSetMetacontroller extends libFableServiceProviderBase {
      */
     applyFieldDecoration(pConfig: Record<string, any>, pEntity: string): Record<string, any>;
     /**
+     * Have an entity picker show what a record says as text, for an app with RecordSetEscapeText. Every config that this module makes
+     * for one goes through here.
+     *
+     * pict-section-picker escapes the name of an option itself, and draws the chips next to it as markup: its tags, and the columns a
+     * person pins with the button that FieldDecoration adds. So it gets options whose tags are escaped already, and with them a copy
+     * of the record to take those columns from.
+     *
+     * @param {Record<string, any>} pConfig - A config for createEntityPicker, complete.
+     * @return {Record<string, any>} The same config.
+     */
+    applyRecordText(pConfig: Record<string, any>): Record<string, any>;
+    /**
      * Register a manifest at runtime, after initialization. This is the
      * equivalent of adding a manifest to `fable.settings.Manifests` before
      * init, but callable after the fact.

@@ -1,5 +1,6 @@
 const libPictView = require('pict-view');
 const libFilterDistinctSelectedValueList = require('./filters/RecordSet-Filter-DistinctSelectedValueList.js');
+const { recordText } = require('../RecordSet-Options.js');
 
 const _DEFAULT_CONFIGURATION_FilterPersistenceView = (
 {
@@ -348,7 +349,7 @@ class viewFilterPersistenceView extends libPictView
 			{
 				addOnText += ' (Default)';
 			}
-			const optionElement = `<option ${ isCurrent ? 'selected' : ''} value="${filterExperienceList[key].FilterExperienceHash}">${filterExperienceList[key].FilterDisplayName || filterExperienceList[key].FilterExperienceHash}${addOnText}</option>`;
+			const optionElement = `<option ${ isCurrent ? 'selected' : ''} value="${recordText(this.pict, filterExperienceList[key].FilterExperienceHash)}">${recordText(this.pict, filterExperienceList[key].FilterDisplayName || filterExperienceList[key].FilterExperienceHash)}${addOnText}</option>`;
 			optionList.push(optionElement);
 		}
 		/* @type {HTMLSelectElement} */

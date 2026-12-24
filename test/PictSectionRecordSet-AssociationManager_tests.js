@@ -635,6 +635,14 @@ suite
 					});
 				}
 
+				test('an app that has only a part of the module\'s controller gets the configuration of its search box', () =>
+				{
+					const tmpAsked = [];
+					_Pict.PictSectionRecordSet = { applyFieldDecoration: (pConfig, pEntity) => tmpAsked.push(pEntity) };
+					Expect(_Manager.buildOtherPickerConfig('BookAuthor', 'Book', () => [])).to.include({ Entity: 'Author' });
+					Expect(tmpAsked).to.deep.equal([ 'Author' ]);
+				});
+
 				for (const tmpEscaped of [ false, true ])
 				{
 					test(tmpEscaped ? 'with RecordSetEscapeText, names, chips and values read as text' : 'names and chips are written as HTML', async () =>

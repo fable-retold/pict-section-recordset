@@ -51,6 +51,12 @@ declare class viewPictSectionRecordSetViewBase extends libPictView {
      */
     _toastFailure(pRecordSet: string, pWhat: string, pError: any): void;
     /**
+     * The form section shows a JSON column with pict-section-objecteditor, which writes the keys in it into the scripts of its buttons. A
+     * key with a quote ends such a script, and what follows it runs. For an app with RecordSetEscapeText the buttons take the key from
+     * the row they are in. Called when the form is on the page.
+     */
+    _secureObjectEditors(): void;
+    /**
      * Custom-view override hook. A record set can replace the built-in List / View / Edit / Create
      * screen with an entirely custom pict view by setting `RecordSetConfiguration.RecordSetCustomViews`,
      * e.g. `{ View: 'MyViewHash', Edit: 'MyViewHash', Create: 'MyViewHash', List: 'MyViewHash' }`.

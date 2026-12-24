@@ -1,5 +1,24 @@
 const libPictView = require('pict-view');
 const libFilterDistinctSelectedValueList = require('./filters/RecordSet-Filter-DistinctSelectedValueList.js');
+const { isOptedIn, recordFieldText, mapTexts, plainText } = require('../RecordSet-Options.js');
+
+/**
+ * What a person filters by, as opposed to what a filter is. The pages show it as text.
+ * @type {Array<string>}
+ */
+const _FILTER_VALUES = [ 'Value', 'Values', 'StringArrayValue', 'SelectedValues', 'SearchInputValue', 'Options' ];
+
+/**
+ * What a filter in a link can only have from the app: templates, the input for its value, labels for its values, and the address that a
+ * search goes to. The rest of these is what a page keeps for itself, which is never in a link that this module makes.
+ */
+const _FILTER_APP_SETTINGS = /Template$|^(PictForm|DataType|OptionLabels|URLPrefix|ViewContext|ClauseAddress|SearchResults|SearchResultsAppend|SearchResultsOffset|LoadMoreEnabled)$/;
+
+/**
+ * What a filter only says to a person. Its other texts are names, of a column for example. The pages look some of those up as an
+ * address, and pict puts some into the {~PJU:…^…~} tag of a request. An address with parentheses calls a function.
+ */
+const _FILTER_LABELS = /(Label|DisplayName|Placeholder)$/;
 
 /**
  * The theme custom properties the add-filter popover paints from. Copied onto it while it sits on
@@ -675,12 +694,12 @@ class ViewRecordSetSUBSETFilters extends libPictView
 			const tmpItem = { Label: pDefinition.Label, TextSlot: [], DateSlot: [], EntitySlot: [], DistinctSlot: [] };
 			if (pDefinition.Control === 'text')
 			{
-				tmpItem.TextSlot = [ Object.assign({}, tmpBase, { Value: tmpProvider.getQuickFilterClauseValue(pDefinition.Field), Placeholder: `Search ${pDefinition.Label}…` }) ];
+				tmpItem.TextSlot = [ Object.assign({}, tmpBase, { Value: recordFieldText(this.pict, tmpProvider.getQuickFilterClauseValue(pDefinition.Field)), Placeholder: `Search ${pDefinition.Label}…` }) ];
 			}
 			else if (pDefinition.Control === 'daterange')
 			{
 				const tmpRange = tmpProvider.getQuickFilterDateRangeValue(pDefinition.Field);
-				tmpItem.DateSlot = [ Object.assign({}, tmpBase, { StartValue: tmpRange.Start, EndValue: tmpRange.End }) ];
+				tmpItem.DateSlot = [ Object.assign({}, tmpBase, { StartValue: recordFieldText(this.pict, tmpRange.Start), EndValue: recordFieldText(this.pict, tmpRange.End) }) ];
 			}
 			else if (pDefinition.Control === 'entity')
 			{
@@ -763,6 +782,7 @@ class ViewRecordSetSUBSETFilters extends libPictView
 		if (this.pict.PictSectionRecordSet)
 		{
 			this.pict.PictSectionRecordSet.applyFieldDecoration(tmpPickerConfig, tmpDescriptor.RemoteTable);
+			this.pict.PictSectionRecordSet.applyRecordText?.(tmpPickerConfig);
 		}
 		const tmpView = tmpPickerProvider.createEntityPicker(`Quick-Picker-${pRecordSet}-${pMount.Field}`, tmpPickerConfig);
 		if (!tmpView) { return; }
@@ -1595,16 +1615,91 @@ class ViewRecordSetSUBSETFilters extends libPictView
 	/**
 	 * Decodes the filter experience from a string.
 	 * @param {string} pExperience - The serialized filter experience as a string.
+	 * @param {string} [pRecordSet] - The record set it is for.
 	 * @return {Promise<Record<string, any>>} - The serialized filter experience as a string.
 	 */
-	async deserializeFilterExperience(pExperience)
+	async deserializeFilterExperience(pExperience, pRecordSet)
 	{
 		if (!pExperience || typeof pExperience !== 'string')
 		{
 			//TODO: if the default filters expand, how we wanna handle that?
 			return null;
 		}
-		return JSON.parse(await this.decompress(new Uint8Array(this.decode(pExperience))));
+		const tmpExperience = JSON.parse(await this.decompress(new Uint8Array(this.decode(pExperience))));
+		return isOptedIn(this.pict, 'RecordSetEscapeText') ? this._checkLinkedFilterClauses(tmpExperience, pRecordSet) : tmpExperience;
+	}
+
+	/**
+	 * The filters of a link, for an app with RecordSetEscapeText. Anybody can make a link, and a filter in it is more than what to look
+	 * for: it brings its label, the template that shows a chosen record, the input for its value.
+	 *
+	 * What to look for stays as the link has it, and so does everything that the app has in a filter of its own. A template, an input or
+	 * an address that the app does not have is not taken from a link: the filter gets the one that it has in the app now. Any other text
+	 * loses the characters that could be markup, a script or a template, and a name also those that could make it a function call.
+	 *
+	 * @param {any} pClauses - The filters of the link.
+	 * @param {string} [pRecordSet] - The record set they are for.
+	 * @return {Promise<Array<Record<string, any>>>}
+	 */
+	async _checkLinkedFilterClauses(pClauses, pRecordSet)
+	{
+		const tmpClauses = Array.isArray(pClauses) ? pClauses.filter((pClause) => pClause && (typeof pClause === 'object')) : [];
+		const tmpRecordSet = pRecordSet || tmpClauses.find((pClause) => pClause.RecordSet)?.RecordSet;
+		const tmpProvider = this.pict.providers[`RSP-Provider-${ tmpRecordSet }`];
+		try
+		{
+			// Most of the app's filters are made from the schema of the record set, so they are there once it is.
+			await tmpProvider?.getRecordSchema?.();
+		}
+		catch (pError)
+		{
+			this.pict.log.warn(`[PRSP-Filters] The filters of a link are checked without the schema of [${ tmpRecordSet }]: ${ pError.message }`);
+		}
+		/** @type {Array<Record<string, any>>} */
+		const tmpConfiguredClauses = tmpProvider?.getConfiguredFilterClauses?.() || [];
+		// The filters that are on right now count too: the app can have made one in its code.
+		const tmpOwnClauses = tmpConfiguredClauses.concat(this.pict.Bundle._ActiveFilterState?.[tmpRecordSet]?.FilterClauses || []);
+		const fSetting = (pKey, pValue) => `${ pKey }: ${ JSON.stringify(pValue) }`;
+		// The provider makes the key of a quick filter from the name of its field, so that key is in no filter of the configuration.
+		const tmpOwnSettings = new Set((tmpProvider?.getFilterSchemaKeys?.() || []).map((pField) => fSetting('QuickFilterKey', `Quick-${ pField }`)));
+		for (const tmpOwnClause of tmpOwnClauses)
+		{
+			// A filter that has no label is given its display name as one.
+			for (const [ tmpKey, tmpValue ] of Object.entries(Object.assign({ Label: tmpOwnClause.DisplayName }, tmpOwnClause)))
+			{
+				tmpOwnSettings.add(fSetting(tmpKey, tmpValue));
+			}
+		}
+		for (const tmpClause of tmpClauses)
+		{
+			// The page works on copies of a filter, and a copy would inherit whatever a link has under this name.
+			delete tmpClause['__proto__'];
+			const tmpDefinition = tmpClause.ClauseKey && tmpConfiguredClauses.find((pClause) => (pClause.FilterKey === tmpClause.FilterKey) && (pClause.ClauseKey === tmpClause.ClauseKey));
+			for (const [ tmpKey, tmpValue ] of Object.entries(tmpClause))
+			{
+				if (_FILTER_VALUES.includes(tmpKey) || tmpOwnSettings.has(fSetting(tmpKey, tmpValue)))
+				{
+					continue;
+				}
+				if (!_FILTER_APP_SETTINGS.test(tmpKey))
+				{
+					tmpClause[tmpKey] = _FILTER_LABELS.test(tmpKey) ? plainText(tmpValue) : mapTexts(plainText(tmpValue), (pText) => pText.replace(/[()^]/g, ''));
+				}
+				else if (tmpDefinition?.[tmpKey] === undefined)
+				{
+					delete tmpClause[tmpKey];
+				}
+				else
+				{
+					tmpClause[tmpKey] = JSON.parse(JSON.stringify(tmpDefinition[tmpKey]));
+				}
+			}
+			if (pRecordSet && tmpClause.RecordSet)
+			{
+				tmpClause.RecordSet = pRecordSet;
+			}
+		}
+		return tmpClauses;
 	}
 
 	/**

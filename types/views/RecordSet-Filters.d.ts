@@ -359,9 +359,23 @@ declare class ViewRecordSetSUBSETFilters extends libPictView {
     /**
      * Decodes the filter experience from a string.
      * @param {string} pExperience - The serialized filter experience as a string.
+     * @param {string} [pRecordSet] - The record set it is for.
      * @return {Promise<Record<string, any>>} - The serialized filter experience as a string.
      */
-    deserializeFilterExperience(pExperience: string): Promise<Record<string, any>>;
+    deserializeFilterExperience(pExperience: string, pRecordSet?: string): Promise<Record<string, any>>;
+    /**
+     * The filters of a link, for an app with RecordSetEscapeText. Anybody can make a link, and a filter in it is more than what to look
+     * for: it brings its label, the template that shows a chosen record, the input for its value.
+     *
+     * What to look for stays as the link has it, and so does everything that the app has in a filter of its own. A template, an input or
+     * an address that the app does not have is not taken from a link: the filter gets the one that it has in the app now. Any other text
+     * loses the characters that could be markup, a script or a template, and a name also those that could make it a function call.
+     *
+     * @param {any} pClauses - The filters of the link.
+     * @param {string} [pRecordSet] - The record set they are for.
+     * @return {Promise<Array<Record<string, any>>>}
+     */
+    _checkLinkedFilterClauses(pClauses: any, pRecordSet?: string): Promise<Array<Record<string, any>>>;
     /**
      * @param {string} string - The string to compress.
      * @param {CompressionFormat} [encoding='gzip'] - The encoding to use for compression, defaults to 'gzip'.
