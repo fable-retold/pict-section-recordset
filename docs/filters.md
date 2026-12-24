@@ -114,9 +114,13 @@ shared or restored filter experience keeps its own dates.
 
 ## Filters in a Link
 
-The address of a list or a dashboard holds the filters that are on, so a link shows somebody else the same records. A filter there brings its label, templates and input along, and all of it is used as the link says.
+The address of a list, a dashboard or the bulk delete page holds the filters that are on, so a link shows somebody else the same records.
 
-With [`RecordSetEscapeText`](https://github.com/fable-retold/pict-section-recordset#links-with-filters) on, which is off by default, the link decides what to look for, and the templates and the input are those of the filter in your configuration.
+The link decides what to look for. The templates and the input are those of the filter in your configuration that has the same `FilterKey` and `ClauseKey`, because anybody can write a link. A label from a link is shown as text, unless one of your filters has the same label. What a link looks for can be any text: where it could be a tag, a template or a script, the page shows a character that looks like the one in the link, such as `＜b>` for `<b>`, and still asks the server for the text of the link.
+
+Read [Links with filters](https://github.com/fable-retold/pict-section-recordset#links-with-filters) if your code adds filters that are not in the configuration, makes HTML from the filters that are on or reads them, for example for an export, or if you have a filter view, a filter template, a filter bar or an input type of your own, or a script or an attribute without quotes in the `ExternalRecordDisplayTemplate` of a filter.
+
+Before 1.28.2 a page took all of it from the link, so a link could run a script. In 1.28.1 with `RecordSetEscapeText` that was only so for some apps: [What 1.28.2 changes](https://github.com/fable-retold/pict-section-recordset#what-1282-changes) says which.
 
 ## Filter Operators
 

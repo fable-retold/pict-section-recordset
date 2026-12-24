@@ -1,6 +1,6 @@
 const ViewRecordSetSUBSETFilterBase = require('./RecordSet-Filter-Base');
 
-const { recordText } = require('../../RecordSet-Options.js');
+const { recordText, originalText, requestText } = require('../../RecordSet-Options.js');
 
 /**
  * DistinctSelectedValueList — a dropdown/checkbox filter whose options ARE the distinct
@@ -117,7 +117,8 @@ class ViewRecordSetSUBSETFilterDistinctSelectedValueList extends ViewRecordSetSU
 	/**
 	 * The ordered raw option values for a clause: the static `Options` list when configured,
 	 * else the provider's cached distinct values, with any selected values missing from the
-	 * list unioned onto the end.
+	 * list unioned onto the end. A selected value that came with a link can have look-alikes
+	 * in it, see linkedText(): it is the option that it looks like.
 	 *
 	 * @param {Record<string, any>} pClause
 	 * @param {Record<string, any>} pProvider - The recordset provider (`RSP-Provider-<RecordSet>`).
@@ -134,11 +135,13 @@ class ViewRecordSetSUBSETFilterDistinctSelectedValueList extends ViewRecordSetSU
 		}
 		if (Array.isArray(pClause.Values))
 		{
+			const tmpKnownValues = new Set(tmpValues.map(originalText));
 			for (const tmpSelected of pClause.Values)
 			{
-				if (!tmpValues.some((pValue) => pValue === tmpSelected))
+				if (!tmpKnownValues.has(originalText(tmpSelected)))
 				{
 					tmpValues.push(tmpSelected);
+					tmpKnownValues.add(originalText(tmpSelected));
 				}
 			}
 		}
@@ -169,7 +172,7 @@ class ViewRecordSetSUBSETFilterDistinctSelectedValueList extends ViewRecordSetSU
 			// A value carrying a comma would split the IN list, so those are skipped.
 			const tmpUsable = tmpValues.filter((pValue) => String(pValue).indexOf(',') === -1);
 			if (tmpUsable.length === 0) { continue; }
-			tmpFilter += `${tmpFilter ? '~' : ''}FBL~${tmpParentField}~INN~${tmpUsable.join(',')}`;
+			tmpFilter += `${tmpFilter ? '~' : ''}FBL~${tmpParentField}~INN~${tmpUsable.map(requestText).join(',')}`;
 		}
 		return tmpFilter;
 	}
@@ -196,7 +199,7 @@ class ViewRecordSetSUBSETFilterDistinctSelectedValueList extends ViewRecordSetSU
 	 */
 	_composeOptionList(pClause, pProvider)
 	{
-		const tmpSelected = Array.isArray(pClause.Values) ? pClause.Values : [];
+		const tmpSelected = new Set((Array.isArray(pClause.Values) ? pClause.Values : []).map(originalText));
 		return this._optionValues(pClause, pProvider).map((pValue, pIndex) =>
 		{
 			const tmpText = ViewRecordSetSUBSETFilterDistinctSelectedValueList.optionText(pClause, pValue);
@@ -204,7 +207,7 @@ class ViewRecordSetSUBSETFilterDistinctSelectedValueList extends ViewRecordSetSU
 				// What the records say in that column, unless the app gave the value a label of its own.
 				Text: (tmpText === String(pValue)) ? recordText(this.pict, tmpText) : tmpText,
 				OptionIndex: pIndex,
-				CheckedAttribute: tmpSelected.some((pSelectedValue) => pSelectedValue === pValue) ? 'checked' : '',
+				CheckedAttribute: tmpSelected.has(originalText(pValue)) ? 'checked' : '',
 			};
 		});
 	}
@@ -266,7 +269,7 @@ class ViewRecordSetSUBSETFilterDistinctSelectedValueList extends ViewRecordSetSU
 		{
 			tmpClause.Values = [];
 		}
-		const tmpSelectedIndex = tmpClause.Values.findIndex((pSelectedValue) => pSelectedValue === tmpValue);
+		const tmpSelectedIndex = tmpClause.Values.findIndex((pSelectedValue) => originalText(pSelectedValue) === originalText(tmpValue));
 		if (tmpSelectedIndex >= 0)
 		{
 			tmpClause.Values.splice(tmpSelectedIndex, 1);

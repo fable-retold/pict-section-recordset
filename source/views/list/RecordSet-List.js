@@ -11,7 +11,7 @@ const viewPaginationBottom = require('./RecordSet-List-PaginationBottom.js');
 const viewColumnChooser = require('./RecordSet-List-ColumnChooser.js');
 const libSort = require('./RecordSet-List-Sort.js');
 
-const { isOptedIn } = require('../../RecordSet-Options.js');
+const { isOptedIn, applyFilterExperience, mapTexts, plainNumber } = require('../../RecordSet-Options.js');
 
 /**
  * A slot a column's header is drawn from: it holds the header's cell, or nothing. The cell has the slot, so JSON.stringify could
@@ -177,8 +177,10 @@ class viewRecordSetList extends libPictRecordSetRecordView
 		const tmpFilterString = pRoutePayload.data.FilterString || (tmpProviderConfiguration && tmpProviderConfiguration.RecordSetDefaultFilter) || '';
 		const tmpFilterExperience = pRoutePayload.data.FilterExperience || '';
 
-		const tmpOffset = pRoutePayload.data.Offset ? pRoutePayload.data.Offset : 0;
-		const tmpPageSize = pRoutePayload.data.PageSize ? pRoutePayload.data.PageSize : 100;
+		// These are numbers, but an address can bring any text. They are in the record that the templates of this page get. mapTexts() leaves a number
+		// that the app's code gives as it is.
+		const tmpOffset = pRoutePayload.data.Offset ? mapTexts(pRoutePayload.data.Offset, plainNumber) : 0;
+		const tmpPageSize = pRoutePayload.data.PageSize ? mapTexts(pRoutePayload.data.PageSize, plainNumber) : 100;
 
 		// Surgical page render: when only the page changed (same RecordSet, FilterString, and
 		// FilterExperience), re-render just the rows + pagination rather than the whole list view. A full
@@ -648,11 +650,7 @@ class viewRecordSetList extends libPictRecordSetRecordView
 		if (tmpEncodedFilterExperience)
 		{
 			// shove filter xp into the active filters for this recordset
-			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(pSerializedFilterExperience, pRecordSetConfiguration.RecordSet);
-			if (tmpExperienceFromURL)
-			{
-				this.pict.manifest.setValueByHash(this.pict.Bundle, `_ActiveFilterState[${pRecordSetConfiguration.RecordSet}].FilterClauses`, tmpExperienceFromURL);
-			}
+			await applyFilterExperience(this.pict, pSerializedFilterExperience, pRecordSetConfiguration.RecordSet);
 		}
 
 		let tmpRecordListData =
@@ -914,11 +912,7 @@ class viewRecordSetList extends libPictRecordSetRecordView
 		if (tmpEncodedFilterExperience)
 		{
 			// shove filter xp into the active filters for this recordset
-			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(pSerializedFilterExperience, pRecordSetConfiguration.RecordSet);
-			if (tmpExperienceFromURL)
-			{
-				this.pict.manifest.setValueByHash(this.pict.Bundle, `_ActiveFilterState[${pRecordSetConfiguration.RecordSet}].FilterClauses`, tmpExperienceFromURL);
-			}
+			await applyFilterExperience(this.pict, pSerializedFilterExperience, pRecordSetConfiguration.RecordSet);
 		}
 
 		let tmpRecordListData =

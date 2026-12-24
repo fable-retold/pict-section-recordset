@@ -32,3 +32,5 @@ module.exports =
 	ExternalJoinSelectedValueList: require('./RecordSet-Filter-ExternalJoinSelectedValueList.js'),
 };
 
+module.exports.Base.addModuleTemplates(Object.values(module.exports));
+

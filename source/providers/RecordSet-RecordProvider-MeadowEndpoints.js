@@ -1,7 +1,13 @@
 
 const libRecordSetProviderBase = require('./RecordSet-RecordProvider-Base.js');
 
-const { isOptedIn, mapTexts, getWriteFailure } = require('../RecordSet-Options.js');
+const { isOptedIn, mapTexts, textsOf, originalText, requestText, getWriteFailure } = require('../RecordSet-Options.js');
+
+/**
+ * How a filter for the records of another table shows one that was chosen, and how it does so for a user, who has two names.
+ */
+const _CHOSEN_RECORD_TEMPLATE = '{~D:Record.Name~}';
+const _CHOSEN_USER_TEMPLATE = '{~D:Record.Data.NameFirst~} {~D:Record.Data.NameLast~}';
 
 /**
  * @typedef {import('./RecordSet-RecordProvider-Base.js').RecordSetFilter} RecordSetFilter
@@ -380,42 +386,73 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 	/**
 	 * The filters that the app has for this record set, with those of its FilterExperiences.
 	 *
+	 * @param {boolean} [pWithColumns] - Whether to give those of the columns too.
 	 * @return {Array<Record<string, any>>}
 	 */
-	getConfiguredFilterClauses()
+	getConfiguredFilterClauses(pWithColumns)
 	{
-		return super.getConfiguredFilterClauses().concat(Object.values(this._Experiences).flatMap((pExperience) => pExperience.FilterClauses || []));
+		return super.getConfiguredFilterClauses(pWithColumns).concat(
+			Object.values(this._Experiences).flatMap((pExperience) => pExperience.FilterClauses),
+			...[ this.options.FieldFilterClauses, this.options.Filters ].map((pFilters) => Object.values(pFilters || {}).flat())).filter(Boolean);
 	}
 
 	/**
-	 * pict evaluates the templates in a filter before it asks the server. For an app with RecordSetEscapeText that is for the templates
-	 * in the filters that the app is configured with. In any other text a { is sent encoded, and the server reads it as the { it is.
-	 * Somebody typed that text, or it came with a link, or the app's code added the filter. Nothing here can tell these apart.
+	 * The templates that getFieldFilterClauses() gives the filters for the records of another table. They do not take the schema.
+	 *
+	 * @return {Array<Record<string, any>>}
+	 */
+	getStandardFilterTemplates()
+	{
+		return [
+			{ ExternalRecordDisplayTemplate: _CHOSEN_RECORD_TEMPLATE },
+			{ ExternalRecordDisplayTemplate: _CHOSEN_USER_TEMPLATE, EntityListEntryTemplate: this.getEntityListEntryTemplate('User') },
+		];
+	}
+
+	/**
+	 * The filters that are on, for pict, which evaluates the templates in them before it asks the server. What came with a link goes out as it was
+	 * there, and is not evaluated: see requestText().
+	 *
+	 * For an app with RecordSetEscapeText, a { is sent encoded in every text that no filter of the app's configuration has. Somebody typed that
+	 * text, or the app's code added the filter. Nothing here can tell these apart.
 	 *
 	 * @param {Array<Record<string, any>>} pClauses - The filters that are on.
 	 * @return {Array<Record<string, any>>} The filters for pict.
 	 */
 	_encodeForeignTemplates(pClauses)
 	{
-		if (!isOptedIn(this.pict, 'RecordSetEscapeText'))
+		const tmpIsOptedIn = isOptedIn(this.pict, 'RecordSetEscapeText');
+		const fIsForeign = (pText) => (requestText(pText) !== pText) || (tmpIsOptedIn && pText.includes('{'));
+		if (!pClauses.some((pClause) => textsOf(pClause).some(fIsForeign)))
 		{
 			return pClauses;
 		}
 		// Every text in a filter of the app's.
 		const tmpOwnTexts = new Set();
 		mapTexts(this.getConfiguredFilterClauses(), (pText) => tmpOwnTexts.add(pText));
+		const fWrite = (pText) => requestText((tmpIsOptedIn && !tmpOwnTexts.has(pText)) ? pText.replace(/\{/g, '%7B') : pText);
 		return pClauses.map((pClause) =>
 		{
-			const tmpClause = mapTexts(pClause, (pText) => (tmpOwnTexts.has(pText) ? pText : pText.replace(/\{/g, '%7B')));
+			if (!textsOf(pClause).some(fIsForeign))
+			{
+				return pClause;
+			}
+			const tmpClause = mapTexts(pClause, fWrite);
 			// pict encodes the values of this one itself.
-			return (pClause.Type === 'DistinctSelectedValueList') ? Object.assign(tmpClause, { Value: pClause.Value, Values: pClause.Values }) : tmpClause;
+			return (pClause.Type === 'DistinctSelectedValueList')
+				? Object.assign(tmpClause, { Value: originalText(pClause.Value), Values: mapTexts(pClause.Values, originalText) })
+				: tmpClause;
 		});
 	}
 
 	_prepareFilterState(pEntity, pOptions, pFilterExperienceResultAddress = 'Records')
 	{
-		const tmpActiveClauses = this.pict.Bundle._ActiveFilterState?.[pOptions.RecordSet || pOptions.Entity || this.options.Entity]?.FilterClauses || [];
-		const tmpClauses = [].concat(this.options.FilterEndpointOverride ? tmpActiveClauses : this._encodeForeignTemplates(tmpActiveClauses));
+		/** @type {Array<Record<string, any>>} */
+		const tmpActiveClauses = [].concat(this.pict.Bundle._ActiveFilterState?.[pOptions.RecordSet || pOptions.Entity || this.options.Entity]?.FilterClauses || []);
+		// An endpoint of the app's own gets the filters as they are, and what came with a link as it was there.
+		const tmpClauses = this.options.FilterEndpointOverride
+			? tmpActiveClauses.map((pClause) => (textsOf(pClause).some((pText) => originalText(pText) !== pText) ? mapTexts(pClause, originalText, originalText) : pClause))
+			: this._encodeForeignTemplates(tmpActiveClauses);
 		const tmpExperience = Object.assign({}, this.pict.Bundle._ActiveFilterState?.[pOptions.Entity || this.options.Entity]?.Experience || {});
 		if (!tmpExperience.ResultDestinationAddress)
 		{
@@ -939,7 +976,7 @@ class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase
 						"Label": `${ fieldName }`,
 						"Type": "InternalJoinSelectedValueList",
 						"ExternalFilterByColumns": remoteTableName === 'User' ? [ 'NameFirst', 'NameLast', 'Email', 'LoginID' ] : [ 'Name' ],
-						"ExternalRecordDisplayTemplate": remoteTableName === 'User' ? '{~D:Record.Data.NameFirst~} {~D:Record.Data.NameLast~}' : '{~D:Record.Name~}',
+						"ExternalRecordDisplayTemplate": remoteTableName === 'User' ? _CHOSEN_USER_TEMPLATE : _CHOSEN_RECORD_TEMPLATE,
 						// The picker's option/selected display: a per-entity "list entry" template (the seam that
 						// will eventually live on the Stricture schema). Disambiguates beyond a single column.
 						"EntityListEntryTemplate": this.getEntityListEntryTemplate(remoteTableName),

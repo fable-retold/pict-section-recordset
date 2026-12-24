@@ -68,6 +68,12 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 		this.recordSetProviders = {};
 		/** @type {Record<string, Record<string, any>>} */
 		this.recordSetProviderConfigurations = {};
+		// An address can have any name as its record set. Every object has something under this one, which is no record set, and the pages
+		// would write into it.
+		Object.defineProperty(this.recordSetProviderConfigurations, '__proto__', { value: undefined });
+		// The configurations of the record sets that came with an address.
+		/** @type {WeakSet<Record<string, any>>} */
+		this._ConfigurationsFromAddresses = new WeakSet();
 
 		/** @type {Record<string, Record<string, any>>} */
 		this.dashboardConfigurations = {};
@@ -510,15 +516,30 @@ class RecordSetMetacontroller extends libFableServiceProviderBase
 		const tmpEntity = pRoutePayload.data.Entity ? pRoutePayload.data.Entity : tmpRecordSet;
 		const tmpDefaultFilter = pRoutePayload.data.DefaultFilter ? pRoutePayload.data.DefaultFilter : '';
 
-		// An address can come from anybody, and the pages write these two names into their markup and scripts. A build with Babel writes a
-		// pattern of all letters and digits out in full, which takes 10 kB, unless it is made here.
-		if (isOptedIn(this.pict, 'RecordSetEscapeText') && [ tmpRecordSet, tmpEntity ].some((pName) => !new RegExp('^[\\p{L}\\p{N}_ .-]+$', 'u').test(pName)))
+		// An address can come from anybody, and the pages write these two names into their markup and scripts. Every object has something
+		// under a name like "constructor" already. A build with Babel writes a pattern of all letters and digits out in full, which takes
+		// 10 kB, unless it is made here.
+		if ([ tmpRecordSet, tmpEntity ].some((pName) => (pName in {}) || !new RegExp('^[\\p{L}\\p{N}_ .-]+$', 'u').test(pName)))
 		{
-			this.log.warn('RecordSet MetaController did not load the record set in the address: with RecordSetEscapeText its name and its entity can have letters, digits, spaces, dots, "-" and "_" only.');
+			this.log.warn('RecordSet MetaController did not load the record set in the address: its name and its entity can have letters, digits, spaces, dots, "-" and "_" only, and cannot be a name that every object has, such as "constructor".');
 			return false;
 		}
 
-		return this.loadRecordSetDynamically(tmpRecordSet, tmpEntity, tmpDefaultFilter);
+		// Nor does an address replace a record set that the app has, with its filters.
+		const tmpConfiguration = this.recordSetProviderConfigurations[tmpRecordSet];
+		if (tmpConfiguration && !this._ConfigurationsFromAddresses.has(tmpConfiguration))
+		{
+			this.log.warn(`RecordSet MetaController did not load the record set in the address: the app has a record set [${ tmpRecordSet }] already.`);
+			return false;
+		}
+
+		const tmpResult = this.loadRecordSetDynamically(tmpRecordSet, tmpEntity, tmpDefaultFilter);
+		const tmpLoadedConfiguration = this.recordSetProviderConfigurations[tmpRecordSet];
+		if (tmpLoadedConfiguration)
+		{
+			this._ConfigurationsFromAddresses.add(tmpLoadedConfiguration);
+		}
+		return tmpResult;
 	}
 
 	/**

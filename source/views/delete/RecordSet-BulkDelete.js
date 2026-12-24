@@ -1,6 +1,6 @@
 const libPictView = require('pict-view');
 
-const { isOptedIn, recordFieldText, recordScriptText, recordElementID } = require('../../RecordSet-Options.js');
+const { isOptedIn, recordFieldText, recordScriptText, recordElementID, applyFilterExperience } = require('../../RecordSet-Options.js');
 
 /**
  * The Bulk Delete screen — select a batch of a recordset's records and delete them together (to clean up
@@ -428,10 +428,14 @@ class viewRecordSetBulkDelete extends libPictView
 		// same clauses drive the fetch), mirroring how the List view rehydrates filters from the URL.
 		if (this._filterExperience && this.pict.views['PRSP-Filters'])
 		{
-			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(this._filterExperience, this._recordSet);
-			if (tmpExperienceFromURL)
+			const tmpProvider = this.provider;
+			const tmpHadSchema = !!tmpProvider._Schema;
+			await applyFilterExperience(this.pict, this._filterExperience, this._recordSet);
+			if (!tmpHadSchema && tmpProvider._Schema)
 			{
-				this.pict.manifest.setValueByHash(this.pict.Bundle, `_ActiveFilterState[${this._recordSet}].FilterClauses`, tmpExperienceFromURL);
+				// The filters needed the schema, and now the bar shows the quick filters too, with their default dates. The records have to be
+				// those that it says.
+				await this.pict.views['PRSP-Filters'].seedDefaultFilterClauses?.(this._recordSet);
 			}
 		}
 		await this._fetchPage(true);

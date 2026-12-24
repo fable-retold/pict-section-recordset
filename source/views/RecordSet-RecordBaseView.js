@@ -40,7 +40,7 @@ const _DEFAULT_CONFIGURATION_Base_View = (
 
 Record JSON:
 \`\`\`json
-{~DataJson:Record~}
+{~PRSP-Comment:DataJson:Record~}
 \`\`\`
 -->
 <!-- DefaultPackage end view template:  [PRSP-Base-View-Template] -->

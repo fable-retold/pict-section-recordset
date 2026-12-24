@@ -11,7 +11,8 @@ declare class ViewRecordSetSUBSETFilterDistinctSelectedValueList extends ViewRec
     /**
      * The ordered raw option values for a clause: the static `Options` list when configured,
      * else the provider's cached distinct values, with any selected values missing from the
-     * list unioned onto the end.
+     * list unioned onto the end. A selected value that came with a link can have look-alikes
+     * in it, see linkedText(): it is the option that it looks like.
      *
      * @param {Record<string, any>} pClause
      * @param {Record<string, any>} pProvider - The recordset provider (`RSP-Provider-<RecordSet>`).

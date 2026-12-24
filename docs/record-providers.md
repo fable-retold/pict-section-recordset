@@ -107,6 +107,9 @@ When fetching records, you can pass a filter object:
 
 ```javascript
 const filter = {
+    // The filters that are on for this record set apply too. Without it, those of the record set that is called like the entity do.
+    RecordSet: 'User',
+
     // Entity name (can override for LiteExtended, etc.)
     Entity: 'User',
 

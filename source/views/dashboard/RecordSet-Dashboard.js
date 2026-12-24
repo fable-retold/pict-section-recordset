@@ -9,7 +9,7 @@ const viewRecordListHeader = require('./RecordSet-Dashboard-RecordListHeader.js'
 const viewRecordListEntry = require('./RecordSet-Dashboard-RecordListEntry.js');
 const viewPaginationBottom = require('./RecordSet-Dashboard-PaginationBottom.js');
 
-const { isOptedIn } = require('../../RecordSet-Options.js');
+const { isOptedIn, applyFilterExperience, mapTexts, plainNumber } = require('../../RecordSet-Options.js');
 
 /** @type {Record<string, any>} */
 const _DEFAULT_CONFIGURATION__Dashboard = (
@@ -166,8 +166,10 @@ class viewRecordSetDashboard extends libPictRecordSetRecordView
 		const tmpFilterString = pRoutePayload.data.FilterString || '';
 		const tmpSerializedFilterExperience = pRoutePayload.data.FilterExperience || '';
 
-		const tmpOffset = pRoutePayload.data.Offset ? pRoutePayload.data.Offset : 0;
-		const tmpPageSize = pRoutePayload.data.PageSize ? pRoutePayload.data.PageSize : 100;
+		// These are numbers, but an address can bring any text. They are in the record that the templates of this page get. mapTexts() leaves a number
+		// that the app's code gives as it is.
+		const tmpOffset = pRoutePayload.data.Offset ? mapTexts(pRoutePayload.data.Offset, plainNumber) : 0;
+		const tmpPageSize = pRoutePayload.data.PageSize ? mapTexts(pRoutePayload.data.PageSize, plainNumber) : 100;
 
 		if (pRoutePayload.data.DashboardHash)
 		{
@@ -293,11 +295,7 @@ class viewRecordSetDashboard extends libPictRecordSetRecordView
 		if (tmpEncodedFilterExperience)
 		{
 			// shove filter xp into the active filters for this recordset
-			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(pSerializedFilterExperience, pRecordSetConfiguration.RecordSet);
-			if (tmpExperienceFromURL)
-			{
-				this.pict.manifest.setValueByHash(this.pict.Bundle, `_ActiveFilterState[${pRecordSetConfiguration.RecordSet}].FilterClauses`, tmpExperienceFromURL);
-			}
+			await applyFilterExperience(this.pict, pSerializedFilterExperience, pRecordSetConfiguration.RecordSet);
 		}
 
 		let tmpRecordDashboardData =
@@ -646,11 +644,7 @@ class viewRecordSetDashboard extends libPictRecordSetRecordView
 		if (tmpEncodedFilterExperience)
 		{
 			// shove filter xp into the active filters for this recordset
-			const tmpExperienceFromURL = await this.pict.views['PRSP-Filters'].deserializeFilterExperience(pSerializedFilterExperience, pRecordSetConfiguration.RecordSet);
-			if (tmpExperienceFromURL)
-			{
-				this.pict.manifest.setValueByHash(this.pict.Bundle, `_ActiveFilterState[${pRecordSetConfiguration.RecordSet}].FilterClauses`, tmpExperienceFromURL);
-			}
+			await applyFilterExperience(this.pict, pSerializedFilterExperience, pRecordSetConfiguration.RecordSet);
 		}
 
 		let tmpRecordDashboardData =

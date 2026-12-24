@@ -188,9 +188,17 @@ declare class MeadowEndpointsRecordSetProvider extends libRecordSetProviderBase 
      */
     getRecordByGUID(pGuid: string | number, pIncludeDeleted?: boolean): Promise<any>;
     /**
-     * pict evaluates the templates in a filter before it asks the server. For an app with RecordSetEscapeText that is for the templates
-     * in the filters that the app is configured with. In any other text a { is sent encoded, and the server reads it as the { it is.
-     * Somebody typed that text, or it came with a link, or the app's code added the filter. Nothing here can tell these apart.
+     * The templates that getFieldFilterClauses() gives the filters for the records of another table. They do not take the schema.
+     *
+     * @return {Array<Record<string, any>>}
+     */
+    getStandardFilterTemplates(): Array<Record<string, any>>;
+    /**
+     * The filters that are on, for pict, which evaluates the templates in them before it asks the server. What came with a link goes out as it was
+     * there, and is not evaluated: see requestText().
+     *
+     * For an app with RecordSetEscapeText, a { is sent encoded in every text that no filter of the app's configuration has. Somebody typed that
+     * text, or the app's code added the filter. Nothing here can tell these apart.
      *
      * @param {Array<Record<string, any>>} pClauses - The filters that are on.
      * @return {Array<Record<string, any>>} The filters for pict.

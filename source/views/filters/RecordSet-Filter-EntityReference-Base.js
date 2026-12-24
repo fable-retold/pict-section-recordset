@@ -1,5 +1,5 @@
 const ViewRecordSetSUBSETFilterBase = require('./RecordSet-Filter-Base');
-const { isOptedIn, recordFieldText, recordFilterText, recordTextTemplate, textTemplate } = require('../../RecordSet-Options.js');
+const { isOptedIn, recordFilterText, recordTextTemplate, textTemplate, linkText, originalText, attributeTextTemplate } = require('../../RecordSet-Options.js');
 
 /**
  * Shared base for the four entity-reference filter types — Internal/External join × single/list.
@@ -75,13 +75,13 @@ const _DEFAULT_CONFIGURATION_EntityReference =
 		{
 			Hash: 'PRSP-Filter-EntityRef-SearchResults-Entry',
 			Template: /*html*/`
-	<tr><td><button onclick="_Pict.views['{~D:Context[0].Hash~}'].handleAdd(event, {~DVBK:Record.Data:Record.Payload.ExternalFilterTableLookupColumn~}, '{~D:Record.Payload.ClauseAddress~}', '{~D:Record.Payload.Hash~}')">Select</button></td><td>{~TFA:Record.Payload.ExternalRecordDisplayTemplate:Record~}</td></tr>
+	<tr><td><button onclick="_Pict.views['{~D:Context[0].Hash~}'].handleAdd(event, {~PRSP-ScriptArgument:DVBK:Record.Data:Record.Payload.ExternalFilterTableLookupColumn~}, '{~D:Record.Payload.ClauseAddress~}', '{~D:Record.Payload.Hash~}')">Select</button></td><td>{~TFA:Record.Payload.ExternalRecordDisplayTemplate:Record~}</td></tr>
 `
 		},
 		{
 			Hash: 'PRSP-Filter-EntityRef-SelectedValues-Entry',
 			Template: /*html*/`
-	<tr><td><button onclick="_Pict.views['{~D:Context[0].Hash~}'].handleRemove(event, {~DVBK:Record.Data:Record.Payload.ExternalFilterTableLookupColumn~}, '{~D:Record.Payload.ClauseAddress~}', '{~D:Record.Payload.Hash~}')">Remove</button></td><td>{~TFA:Record.Payload.ExternalRecordDisplayTemplate:Record~}</td></tr>
+	<tr><td><button onclick="_Pict.views['{~D:Context[0].Hash~}'].handleRemove(event, {~PRSP-ScriptArgument:DVBK:Record.Data:Record.Payload.ExternalFilterTableLookupColumn~}, '{~D:Record.Payload.ClauseAddress~}', '{~D:Record.Payload.Hash~}')">Remove</button></td><td>{~TFA:Record.Payload.ExternalRecordDisplayTemplate:Record~}</td></tr>
 `
 		},
 	],
@@ -222,13 +222,13 @@ class ViewRecordSetSUBSETFilterEntityReferenceBase extends ViewRecordSetSUBSETFi
 		if (!pRecord.SelectedValues) { pRecord.SelectedValues = []; }
 		if (pRecord.SearchInputValue)
 		{
-			pRecord.SearchInputValue = recordFieldText(this.pict, pRecord.SearchInputValue);
+			pRecord.SearchInputValue = linkText(this.pict, pRecord.SearchInputValue);
 		}
 		if (pRecord.ExternalRecordDisplayTemplate)
 		{
 			// Here and not where a clause is made, so that a filter saved before the option was set is covered too. The chosen records come
-			// with the link, so a template of the app's own writes them as text as well.
-			pRecord.ExternalRecordDisplayTemplate = recordTextTemplate(this.pict, pRecord.ExternalRecordDisplayTemplate);
+			// with the link, so a template of the app's own writes them as text as well, and in the quotes of an attribute without the option too.
+			pRecord.ExternalRecordDisplayTemplate = attributeTextTemplate(this.pict, recordTextTemplate(this.pict, pRecord.ExternalRecordDisplayTemplate));
 		}
 	}
 
@@ -259,7 +259,7 @@ class ViewRecordSetSUBSETFilterEntityReferenceBase extends ViewRecordSetSUBSETFi
 			return;
 		}
 		const tmpFilterByColumns = tmpClause.ExternalFilterByColumns || (tmpClause.ExternalFilterByColumn ? [ tmpClause.ExternalFilterByColumn ] : [ 'Name' ]);
-		const tmpSearchStanza = tmpFilterByColumns.map((pColumn) => `FBVOR~${pColumn}~LK~${encodeURIComponent(`%${tmpSearchInputValue}%`)}`).join('~');
+		const tmpSearchStanza = tmpFilterByColumns.map((pColumn) => `FBVOR~${pColumn}~LK~${encodeURIComponent(`%${originalText(tmpSearchInputValue)}%`)}`).join('~');
 		const tmpScope = this.getContextScopeFilter(tmpClause);
 		const tmpScopeStanza = Array.isArray(tmpScope) ? tmpScope.filter(Boolean).join('~') : tmpScope;
 		const tmpMeadowFilter = [ tmpScopeStanza, tmpSearchStanza ].filter(Boolean).join('~');
@@ -306,9 +306,10 @@ class ViewRecordSetSUBSETFilterEntityReferenceBase extends ViewRecordSetSUBSETFi
 		if (!tmpClause.Values) { tmpClause.Values = []; }
 		if (this.isMultiSelect())
 		{
-			if (tmpClause.SelectedValues.some((pSV) => pSV[tmpRecordLookupColumn] == pRecordLookupValue)) { return; }
+			// The ID of a record that a link has chosen can have look-alikes in it, see linkedText().
+			if (tmpClause.SelectedValues.some((pSV) => originalText(pSV[tmpRecordLookupColumn]) == pRecordLookupValue)) { return; }
 			tmpClause.SelectedValues.push(tmpRecordToAdd);
-			if (!tmpClause.Values.some((pV) => pV == tmpValue)) { tmpClause.Values.push(tmpValue); }
+			if (!tmpClause.Values.some((pV) => originalText(pV) == tmpValue)) { tmpClause.Values.push(tmpValue); }
 		}
 		else
 		{
@@ -328,7 +329,7 @@ class ViewRecordSetSUBSETFilterEntityReferenceBase extends ViewRecordSetSUBSETFi
 		if (tmpIndex < 0) { return; }
 		const tmpRemoved = tmpClause.SelectedValues.splice(tmpIndex, 1)[0];
 		const tmpValue = tmpRemoved[tmpRecordLookupColumn];
-		tmpClause.Values = (tmpClause.Values || []).filter((pV) => pV !== tmpValue);
+		tmpClause.Values = (tmpClause.Values || []).filter((pV) => originalText(pV) !== originalText(tmpValue));
 		this._reRenderClause(tmpClause, pClauseInformaryAddress, pClauseHash);
 	}
 

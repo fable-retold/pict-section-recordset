@@ -24,6 +24,8 @@ declare class RecordSetMetacontroller extends libFableServiceProviderBase {
     recordSetProviders: Record<string, import("pict-provider")>;
     /** @type {Record<string, Record<string, any>>} */
     recordSetProviderConfigurations: Record<string, Record<string, any>>;
+    /** @type {WeakSet<Record<string, any>>} */
+    _ConfigurationsFromAddresses: WeakSet<Record<string, any>>;
     /** @type {Record<string, Record<string, any>>} */
     dashboardConfigurations: Record<string, Record<string, any>>;
     /** @type {Array<(pCapability: string) => Promise<boolean>>} */

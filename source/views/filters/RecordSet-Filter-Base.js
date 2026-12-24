@@ -1,6 +1,6 @@
 const libPictView = require('pict-view');
 
-const { isOptedIn, recordTemplates, textTemplate } = require('../../RecordSet-Options.js');
+const { isOptedIn, mapTemplates, replacePieces, textTemplate, attributeTextTemplate } = require('../../RecordSet-Options.js');
 
 /** @type {Record<string, any>} */
 const _DEFAULT_CONFIGURATION_SUBSET_Filter =
@@ -77,7 +77,7 @@ const _DEFAULT_CONFIGURATION_SUBSET_Filter =
 			Hash: 'PRSP-Filter-Base-Form',
 			Template: /*html*/`
 	<!-- DefaultPackage pict view template: [PRSP-Filter-Base-Form] -->
-	{~DJ:Record~}
+	{~PRSP-Text:DJ:Record~}
 	<!-- DefaultPackage end view template:	[PRSP-Filter-Base-Form] -->
 `
 		},
@@ -136,22 +136,62 @@ const _DEFAULT_CONFIGURATION_SUBSET_Filter =
 };
 
 /**
- * What the templates of the filters write of a record, here and in the ones that extend this one, and what they have in its place
- * for an app with RecordSetEscapeText. The second is the ID of a linked record, in the script of a button.
+ * The ID of a chosen record, as the templates of the filters had it before 1.28.2. The view of an app can extend a view of the module with a copy
+ * of its templates from then.
  */
-const _RECORD_TEXT =
+const _RECORD_ID = 'DVBK:Record.Data:Record.Payload.ExternalFilterTableLookupColumn~}';
+
+/**
+ * What those templates had for the text of a link, and what they have now: the ID in the scripts of the Select and Remove buttons, and the whole
+ * filter in the view of an unknown type.
+ */
+const _LINK_PIECES =
 [
-	[ '{~DJ:Record~}', '{~RecordText:DJ:Record~}' ],
-	[ '{~DVBK:Record.Data:Record.Payload.ExternalFilterTableLookupColumn~}', '{~RecordScriptArgument:DVBK:Record.Data:Record.Payload.ExternalFilterTableLookupColumn~}' ],
+	// In quotes it was a text, also for a number.
+	[ `(event, '{~${ _RECORD_ID }'`, `(event, String({~PRSP-ScriptArgument:${ _RECORD_ID })` ],
+	[ `(event, {~${ _RECORD_ID }`, `(event, {~PRSP-ScriptArgument:${ _RECORD_ID }` ],
 ];
+const _LINK_FORM_PIECES = [ [ '{~DJ:Record~}', '{~PRSP-Text:DJ:Record~}' ] ];
+
+/**
+ * With RecordSetEscapeText that goes for the whole of the templates. The ID is a text as the value of an attribute, and an argument elsewhere.
+ */
+const _RECORD_PIECES =
+[
+	[ `="{~${ _RECORD_ID }"`, `="{~PRSP-Text:${ _RECORD_ID }"` ],
+	[ `'{~${ _RECORD_ID }'`, `{~PRSP-ScriptArgument:${ _RECORD_ID }` ],
+	[ `{~${ _RECORD_ID }`, `{~PRSP-ScriptArgument:${ _RECORD_ID }` ],
+	..._LINK_FORM_PIECES,
+];
+
+/**
+ * The templates that this module has for its filter views, see addModuleTemplates(). In these, nothing of a link is in the quotes of an attribute as
+ * it is.
+ */
+const _MODULE_TEMPLATES = new Set();
 
 class ViewRecordSetSUBSETFilterBase extends libPictView
 {
 	constructor(pFable, pOptions, pServiceHash)
 	{
 		let tmpOptions = Object.assign({}, _DEFAULT_CONFIGURATION_SUBSET_Filter, pOptions);
-		tmpOptions.Templates = recordTemplates(pFable, tmpOptions.Templates, _RECORD_TEXT);
+		tmpOptions.Templates = mapTemplates(tmpOptions.Templates, (pText, pHash) =>
+		{
+			const tmpFormPieces = (pHash === 'PRSP-Filter-Base-Form') ? _LINK_FORM_PIECES : [];
+			const tmpText = replacePieces(pText, _LINK_PIECES.concat(isOptedIn(pFable, 'RecordSetEscapeText') ? _RECORD_PIECES : tmpFormPieces));
+			return _MODULE_TEMPLATES.has(pText) ? tmpText : attributeTextTemplate(pFable, tmpText);
+		});
 		super(pFable, tmpOptions, pServiceHash);
+	}
+
+	/**
+	 * Remember the templates of the module's own views, so that they are left as they are. index.js calls this once, for all of them.
+	 *
+	 * @param {Array<any>} pViews - The classes of the views.
+	 */
+	static addModuleTemplates(pViews)
+	{
+		pViews.forEach((pView) => pView.default_configuration.Templates.forEach((pTemplate) => _MODULE_TEMPLATES.add(pTemplate.Template)));
 	}
 
 	/**

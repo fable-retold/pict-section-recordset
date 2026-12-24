@@ -1,6 +1,8 @@
 const libPictTemplate = require('pict-template');
 const libFilterViews = require('../views/filters/index.js');
 
+const { filterViewHash } = require('../RecordSet-Options.js');
+
 /**
  * Specialized instruction for rendering the filter view and plumbing in required context.
  *
@@ -86,12 +88,7 @@ class PictTemplateFilterInstanceViewInstruction extends libPictTemplate
 		// filter VIEW while `Type` still drives pict's Filter.js compile. Boolean columns use this —
 		// they compile as an exact NumericMatch (EQ 0/1) but render the Yes/No BooleanMatch control.
 		const tmpRenderType = pClause.FilterRenderType || pClause.Type;
-		let tmpViewHash = `PRSP-FilterType-${tmpRenderType}`;
-		const tmpCustomViewHash = `${tmpViewHash}-${pClause.CustomFilterViewHash}`;
-		if (tmpCustomViewHash in this.pict.views)
-		{
-			tmpViewHash = tmpCustomViewHash;
-		}
+		const tmpViewHash = filterViewHash(this.pict, pClause);
 		/** @type {import('../views/filters/RecordSet-Filter-Base.js')} */
 		let tmpView = this.pict.views[tmpViewHash];
 		if (!tmpView)

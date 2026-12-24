@@ -230,6 +230,8 @@ pict.Bundle._ActiveFilterState[RecordSet].FilterClauses
 
 Filters can be serialized into URLs using the `FilterExperience` parameter for shareable filtered views.
 
+Before you build HTML from these filters, compare their values or add filters in your code, read [Filters in a Link](../../filters.md#filters-in-a-link).
+
 ## Example Usage
 
 ```javascript

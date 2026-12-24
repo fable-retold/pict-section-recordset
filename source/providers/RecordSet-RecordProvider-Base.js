@@ -37,6 +37,7 @@ const _DefaultProviderConfiguration = {
 
 /**
  * @typedef {Object} RecordSetFilter
+ * @property {string} [RecordSet] - The record set whose filters that are on apply too. Left out, those of a record set that is called like the entity.
  * @property {string} [Entity] - The entity name. Can be used as an override to achieve LiteExtended, etc.
  * @property {string} [FilterString] - A meadow endpoint style filter to apply.
  * @property {number} [Offset] - The starting record number for pagination.
@@ -304,15 +305,17 @@ class RecordSetProviderBase extends libPictProvider
 	/**
 	 * The filters that the app has for this record set: those of its columns, and those in the app's Filters and FilterCriteria.
 	 *
+	 * @param {boolean} [pWithColumns] - Whether to give those of the columns too. They are made from the schema of the record set. False while
+	 *     that is not there yet: a getFilterSchema() of the app's own can count on it.
 	 * @return {Array<Record<string, any>>}
 	 */
-	getConfiguredFilterClauses()
+	getConfiguredFilterClauses(pWithColumns = true)
 	{
 		/** @type {any} */
 		const tmpFilterManager = this.pict.providers.FilterManager;
-		return Object.values(this.getFilterSchema() || {}).flatMap((pField) => pField?.AvailableClauses || []).concat(
+		return Object.values((pWithColumns && this.getFilterSchema()) || {}).flatMap((pField) => pField?.AvailableClauses).concat(
 			Object.values(tmpFilterManager?.filters || {}),
-			Object.values(tmpFilterManager?.filterCriteria || {}).flat());
+			Object.values(tmpFilterManager?.filterCriteria || {}).flat()).filter(Boolean);
 	}
 
 	/**

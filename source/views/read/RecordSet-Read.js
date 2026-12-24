@@ -1,7 +1,7 @@
 const libPictRecordSetRecordView = require('../RecordSet-RecordBaseView.js');
 const libViewAssociationEditor = require('../associate/RecordSet-AssociationEditor.js');
 
-const { isOptedIn, recordText, recordFilterText, recordTemplates } = require('../../RecordSet-Options.js');
+const { isOptedIn, recordText, recordFilterText, recordTemplates, linkText } = require('../../RecordSet-Options.js');
 
 // Identity + audit field names stamped on (virtually) every Meadow entity. These are
 // surfaced through the record audit header (the first-class activity line + the Details
@@ -921,15 +921,22 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 	}
 
 	/**
-	 * The Basic and Tab pages have the page's data in a comment, for whoever looks into the page. A record's text can end the
-	 * comment, and what comes after it is then on the page: with RecordSetEscapeText, the pages go without.
+	 * The Basic and Tab pages have the page's data in a comment, for whoever looks into the page. A text in it, such as the GUID in the
+	 * address, could end the comment, and what comes after it would be on the page. So it is written in a way that cannot. With
+	 * RecordSetEscapeText, the pages go without the comment.
 	 */
-	_dropDataComment()
+	_secureDataComment()
 	{
 		for (const tmpHash of [ 'PRSP-Read-Basic-Template', 'PRSP-Read-Tab-Template' ])
 		{
-			const tmpTemplate = this.pict.TemplateProvider.getTemplate(tmpHash);
-			this.pict.TemplateProvider.addTemplate(tmpHash, String(tmpTemplate).replace(/<!--\s*\{~DJ:Record~\}\s*-->/, ''));
+			const tmpTemplate = String(this.pict.TemplateProvider.getTemplate(tmpHash));
+			const tmpSecured = isOptedIn(this.pict, 'RecordSetEscapeText')
+				? tmpTemplate.replace(/<!--\s*\{~(PRSP-Comment:)?DJ:Record~\}\s*-->/, '')
+				: tmpTemplate.replace(/(<!--\s*)\{~DJ:Record~\}(?=\s*-->)/, '$1{~PRSP-Comment:DJ:Record~}');
+			if (tmpSecured !== tmpTemplate)
+			{
+				this.pict.TemplateProvider.addTemplate(tmpHash, tmpSecured);
+			}
 		}
 	}
 
@@ -1041,10 +1048,7 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 		// Build the audit header state (first-class activity line + the Details modal) for this record.
 		this._prepareRecordAuditState(tmpRecordReadData.Record);
 
-		if (isOptedIn(this.pict, 'RecordSetEscapeText'))
-		{
-			this._dropDataComment();
-		}
+		this._secureDataComment();
 
 		// The buttons this record set leaves off the page. They are hidden rather than taken out of the bar, which an app may have
 		// a template of its own for.
@@ -1110,7 +1114,9 @@ class viewRecordSetRead extends libPictRecordSetRecordView
 		// when the record has no obvious display field. Computed before onBeforeRenderRead so apps can
 		// still override DisplayTitle / TitleEyebrow there; the header writes an override as it is given.
 		const tmpReadableName = this._computeDisplayName(tmpRecordReadData.Record);
-		tmpRecordReadData.DisplayTitle = recordText(this.pict, tmpReadableName || `${ tmpRecordReadData.GUIDAddress } [${ pRecordConfiguration.GUIDRecord }]`);
+		tmpRecordReadData.DisplayTitle = tmpReadableName
+			? recordText(this.pict, tmpReadableName)
+			: linkText(this.pict, `${ tmpRecordReadData.GUIDAddress } [${ pRecordConfiguration.GUIDRecord }]`);
 		tmpRecordReadData.TitleEyebrow = String(pRecordConfiguration.RecordSet || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
 
 		tmpRecordReadData = this.onBeforeRenderRead(tmpRecordReadData);

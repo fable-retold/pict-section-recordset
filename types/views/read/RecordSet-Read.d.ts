@@ -124,10 +124,11 @@ declare class viewRecordSetRead extends libPictRecordSetRecordView {
     onBeforeView(): Promise<void>;
     onBeforeTabChange(): Promise<void>;
     /**
-     * The Basic and Tab pages have the page's data in a comment, for whoever looks into the page. A record's text can end the
-     * comment, and what comes after it is then on the page: with RecordSetEscapeText, the pages go without.
+     * The Basic and Tab pages have the page's data in a comment, for whoever looks into the page. A text in it, such as the GUID in the
+     * address, could end the comment, and what comes after it would be on the page. So it is written in a way that cannot. With
+     * RecordSetEscapeText, the pages go without the comment.
      */
-    _dropDataComment(): void;
+    _secureDataComment(): void;
     /**
      * The address the user is at, as the router has it: a match with the address's `data`.
      *

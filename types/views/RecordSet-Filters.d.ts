@@ -36,6 +36,12 @@ declare class ViewRecordSetSUBSETFilters extends libPictView {
     _addFilterSearch: string;
     _addFilterExpandedKey: any;
     filterFieldBlacklist: any[];
+    /** @type {Map<string, Array<Set<string>>>} */
+    _ownExperiences: Map<string, Array<Set<string>>>;
+    _experienceCount: number;
+    /** @type {Map<string, number>} */
+    _lastExperiences: Map<string, number>;
+    _loadedProviders: WeakSet<object>;
     /**
      * Bump the render epoch. Call this whenever the active filter clauses are
      * about to change in a way that would invalidate in-flight filter renders.
@@ -352,30 +358,121 @@ declare class ViewRecordSetSUBSETFilters extends libPictView {
     getFilterSchema(pRecordSet: string): Array<any>;
     /**
      * Encodes the filter experience to a string.
+     *
+     * The page remembers what it has encoded, the last 200 of them. So filters that it finds in its address again, after a search, with the
+     * Back button or for a saved filter, are not from a link. What a filter looks for goes into the address as it was in the link, and the page
+     * remembers such a text, which has to get its look-alikes again.
+     *
      * @param {Record<string, any>} pExperience - The filter experience to serialize.
      * @return {Promise<string>} - The serialized filter experience as a string.
      */
     serializeFilterExperience(pExperience: Record<string, any>): Promise<string>;
     /**
      * Decodes the filter experience from a string.
+     *
+     * The filters of a link are checked, see _checkLinkedFilters().
+     *
      * @param {string} pExperience - The serialized filter experience as a string.
      * @param {string} [pRecordSet] - The record set it is for.
-     * @return {Promise<Record<string, any>>} - The serialized filter experience as a string.
+     * @return {Promise<Record<string, any>>} - The filters.
      */
     deserializeFilterExperience(pExperience: string, pRecordSet?: string): Promise<Record<string, any>>;
     /**
-     * The filters of a link, for an app with RecordSetEscapeText. Anybody can make a link, and a filter in it is more than what to look
-     * for: it brings its label, the template that shows a chosen record, the input for its value.
+     * Turn on the filters of the address that a page is opened with, in the place of those that are on.
      *
-     * What to look for stays as the link has it, and so does everything that the app has in a filter of its own. A template, an input or
-     * an address that the app does not have is not taken from a link: the filter gets the one that it has in the app now. Any other text
-     * loses the characters that could be markup, a script or a template, and a name also those that could make it a function call.
+     * They are checked first, which can take a while. When somebody has opened another address for the record set by then, the filters of that one
+     * stay on.
      *
-     * @param {any} pClauses - The filters of the link.
+     * @param {string} pExperience - The serialized filter experience as a string.
+     * @param {string} pRecordSet - The record set it is for.
+     * @return {Promise<void>}
+     */
+    applyFilterExperience(pExperience: string, pRecordSet: string): Promise<void>;
+    /**
+     * The filters in an address. Anybody can make a link, and a filter in it is more than what to look for: it brings its label, the template
+     * that shows a chosen record, the input for its value.
+     *
+     * Everything that the app has in a filter of its own stays as the link has it. A template, an input or an address that the app does not
+     * have is not taken from a link: the filter gets the one that it has in the app now. Any other setting loses the characters that could be
+     * markup, a script or a template. In a label they become others that look like them.
+     *
+     * What to look for can be any text. Where it could be more than a text, it gets look-alikes, see linkedText().
+     *
+     * @param {any} pClauses - The filters.
      * @param {string} [pRecordSet] - The record set they are for.
+     * @param {Array<Set<string>>} [pLinkedTexts] - For an address that this page has made: the texts from a link that each of its filters looks for.
      * @return {Promise<Array<Record<string, any>>>}
      */
-    _checkLinkedFilterClauses(pClauses: any, pRecordSet?: string): Promise<Array<Record<string, any>>>;
+    _checkLinkedFilters(pClauses: any, pRecordSet?: string, pLinkedTexts?: Array<Set<string>>): Promise<Array<Record<string, any>>>;
+    /**
+     * Load the schema of a record set. Most of the app's filters are made from it.
+     *
+     * @param {string} pRecordSet - The record set.
+     * @return {Promise<void>}
+     */
+    _loadFilterSchema(pRecordSet: string): Promise<void>;
+    /**
+     * Check the filters of a link against those that the app has now.
+     *
+     * @param {Array<Record<string, any>>} pClauses - The filters of the link.
+     * @param {string} pRecordSet - The record set they are for.
+     * @param {Array<Set<string>>} [pLinkedTexts] - For filters of this page: the texts from a link that each of them looks for.
+     * @return {{ Clauses: Array<Record<string, any>>, NeedsSchema: boolean }} The filters to use, and whether that could be different once the
+     *     schema of the record set is there.
+     */
+    _checkFilters(pClauses: Array<Record<string, any>>, pRecordSet: string, pLinkedTexts?: Array<Set<string>>): {
+        Clauses: Array<Record<string, any>>;
+        NeedsSchema: boolean;
+    };
+    /**
+     * The PictForm of a filter in a link. The notes of pict-section-form in it say where the input writes, so they stay only when that is in this
+     * filter. Without them, pict-section-form makes them again.
+     *
+     * @param {any} pForm - The PictForm.
+     * @param {string} pPlace - The address of the filter, with the . after it.
+     * @return {any} The same, or a copy without the notes.
+     */
+    _checkFormNotes(pForm: any, pPlace: string): any;
+    /**
+     * What the app has in its filters for a record set: in those it is configured with, and in those that are on. Its code can have made one of
+     * these, or somebody has added it here. When it came with an earlier link, it was checked then.
+     *
+     * @param {string} pRecordSet - The record set.
+     * @return {{ Clauses: Array<Record<string, any>>, Settings: Set<string>, Values: Set<string>, getAllClauses: () => Array<Record<string, any>> }}
+     *     The configured filters, each setting of all filters, and each text in what they look for. A text counts only as what it is there, a text or
+     *     the name of a field. One of a filter that is on counts only for the same setting of a filter that looks for the same, too: it can be from an
+     *     earlier link, and is no date then. The last one gives the configured filters of all record sets. Those that are made from a schema are
+     *     missing where it is not there yet.
+     */
+    _getOwnFilterSettings(pRecordSet: string): {
+        Clauses: Array<Record<string, any>>;
+        Settings: Set<string>;
+        Values: Set<string>;
+        getAllClauses: () => Array<Record<string, any>>;
+    };
+    /**
+     * A setting of a filter in a link that no filter of the app's has like that: what it becomes.
+     *
+     * @param {Record<string, any>} pClause - The filter.
+     * @param {string} pKey - The setting.
+     * @param {string} pRecordSet - The record set of the page.
+     * @param {Array<Record<string, any>>} pConfiguredClauses - The filters that the app is configured with.
+     * @return {any} The value. Undefined when the filter is to be without that setting.
+     */
+    _checkSetting(pClause: Record<string, any>, pKey: string, pRecordSet: string, pConfiguredClauses: Array<Record<string, any>>): any;
+    /**
+     * Whether a filter looks for a date, a number or a yes or no. One with a view of the app's own does when all filters of the app's with that
+     * view do.
+     *
+     * @param {Record<string, any>} pClause - The filter.
+     * @param {{ Clauses: Array<Record<string, any>>, getAllClauses: () => Array<Record<string, any>> }} pOwn - The filters that the app is
+     *     configured with for this record set, and for all of them.
+     * @return {boolean|undefined} Undefined for a view that no filter of the app's has. The app can make one from the schema.
+     */
+    _isNumberFilter(pClause: Record<string, any>, pOwn: {
+        Clauses: Array<Record<string, any>>;
+        getAllClauses: () => Array<Record<string, any>>;
+    }): boolean | undefined;
     /**
      * @param {string} string - The string to compress.
      * @param {CompressionFormat} [encoding='gzip'] - The encoding to use for compression, defaults to 'gzip'.

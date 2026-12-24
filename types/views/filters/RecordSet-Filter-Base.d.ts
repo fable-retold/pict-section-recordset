@@ -1,5 +1,11 @@
 export = ViewRecordSetSUBSETFilterBase;
 declare class ViewRecordSetSUBSETFilterBase extends libPictView {
+    /**
+     * Remember the templates of the module's own views, so that they are left as they are. index.js calls this once, for all of them.
+     *
+     * @param {Array<any>} pViews - The classes of the views.
+     */
+    static addModuleTemplates(pViews: Array<any>): void;
     constructor(pFable: any, pOptions: any, pServiceHash: any);
     /**
      * Hook to prepare state on the render record before rendering.

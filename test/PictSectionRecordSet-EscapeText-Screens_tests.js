@@ -123,6 +123,16 @@ const TABLE_COLUMNS =
 ];
 
 /**
+ * What an app has still to draw when its test is over must not go into the page of the next one.
+ * @param {any} pPict
+ */
+function switchOff(pPict)
+{
+	const fNothing = () => {};
+	Object.assign(pPict.ContentAssignment, { customGetElementFunction: () => [], customReadFunction: () => '', customAssignFunction: fNothing, customAppendFunction: fNothing, customPrependFunction: fNothing, customInsertBeforeFunction: fNothing, customInsertAfterFunction: fNothing });
+}
+
+/**
  * Boot the app on the stand-in API, then hand over to the (async) test body.
  * @param {Record<string, any>} pSettings - More settings for the app.
  * @param {(pPict: any) => Promise<void>} fReady - The test body.
@@ -163,7 +173,7 @@ function withApp(pSettings, fReady)
 	_Pict.PictApplication = _Application;
 	return new Promise((fResolve, fReject) =>
 	{
-		_Application.testDone = () => Promise.resolve().then(() => fReady(_Pict)).then(fResolve, fReject);
+		_Application.testDone = () => Promise.resolve().then(() => fReady(_Pict)).finally(() => switchOff(_Pict)).then(fResolve, fReject);
 		_Application.initialize();
 	});
 }
@@ -719,7 +729,7 @@ suite
 						Expect(Object.keys(tmpFilter).filter((pKey) => tmpFilter[pKey] === undefined)).to.deep.equal([], tmpType);
 						const tmpFull = { ClauseAddress: 'Bundle.NoFilter', Label: 'Author', RemoteTable: 'Author', SearchInputValue: 'a <b>', ExternalRecordDisplayTemplate: '{~D:Record.Data.Name~}' };
 						tmpFilterView.prepareRecord(tmpFull);
-						Expect([ tmpFull.SearchInputValue, tmpFull.ExternalRecordDisplayTemplate ]).to.deep.equal(tmpEscaped ? [ 'a &lt;b&gt;', '{~RecordText:D:Record.Data.Name~}' ] : [ 'a <b>', '{~D:Record.Data.Name~}' ], tmpType);
+						Expect([ tmpFull.SearchInputValue, tmpFull.ExternalRecordDisplayTemplate ]).to.deep.equal(tmpEscaped ? [ 'a &lt;b&gt;', '{~RecordText:D:Record.Data.Name~}' ] : [ 'a &#60;b&#62;', '{~D:Record.Data.Name~}' ], tmpType);
 					}
 				}));
 		}

@@ -11,7 +11,8 @@ const Chai = require('chai');
 const Expect = Chai.expect;
 
 const libPict = require('pict');
-const libFilterBase = require('../source/views/filters/RecordSet-Filter-Base.js');
+// The index tells the views which templates are the module's own.
+const { Base: libFilterBase } = require('../source/views/filters/index.js');
 const libFilterStringMatch = require('../source/views/filters/RecordSet-Filter-StringMatch.js');
 const libFilterEntityReferenceBase = require('../source/views/filters/RecordSet-Filter-EntityReference-Base.js');
 

@@ -60,6 +60,8 @@ Retrieves multiple records with filtering. The promise resolves with the result 
 
 ```javascript
 {
+    // The filters that are on for this record set apply too. Without it, those of the record set that is called like the entity do.
+    RecordSet: 'RecordSetName',
     Entity: 'EntityName',
     FilterString: 'FBV~Field~EQ~Value',
     Offset: 0,
