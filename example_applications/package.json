@@ -9,7 +9,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "orator": "^5.0.1",
+    "orator": "^6.1.3",
     "orator-http-proxy": "^1.0.1",
     "orator-serviceserver-restify": "^2.0.3"
   }

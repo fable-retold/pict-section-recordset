@@ -11,9 +11,9 @@
 	"license": "MIT",
 	"devDependencies": {
 		"pict-router": "^1.0.8",
-		"pict-section-login": "^0.0.1",
+		"pict-section-login": "^1.1.0",
 		"pict-section-modal": "^1.1.4",
-		"pict-template-preprocessor": "^0.0.2"
+		"pict-template-preprocessor": "^1.0.1"
 	},
 	"copyFilesSettings": {
 		"whenFileExists": "overwrite"
